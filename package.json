@@ -1,0 +1,17 @@
+{
+  "name": "boxymenu-quest-tag-on-device",
+  "version": "1.5.5",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "description": "BoxyMenu Quest menu with all-mode availability, microphone recovery, player info voice-chat TTS, and ID clipboard gun",
+  "scripts": {
+    "build:agent": "bash scripts/build-agent.sh",
+    "check": "npm run build:agent && bash scripts/check.sh"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.10"
+  },
+  "dependencies": {
+    "mespeak": "2.0.2"
+  }
+}
