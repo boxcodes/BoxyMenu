@@ -1,4 +1,4 @@
-# BoxyMenu v1.5.5 — All Modes + Player Info Speech + ID Clipboard
+# BoxyMenu V1.5.8
 
 This package adapts an archived open-source Gorilla Tag Quest menu Frida project so it can be launched **directly from a rooted ARM64 Android/Meta Quest device**. After copying the package to the device, you do not need a PC, an ADB-over-Wi-Fi connection, a Python Frida client, or a running `frida-server`.
 
@@ -8,6 +8,15 @@ If you cloned this from GitHub, run `sh scripts/fetch-frida.sh` once to download
 
 > **Important:** This package does not root a device or bypass firmware restrictions. It assumes the device is already rooted and that `su` works in Termux. Use it only on hardware and software you are authorized to modify. Game modifications can cause crashes, data loss, or account sanctions. The included menu is old and may not match the latest Gorilla Tag classes or methods.
 
+
+## V1.5.8 update
+
+- Rufus T-poses and glides past the target, then swings back.
+- Info Gun keeps its text on screen and reports the cause of any error.
+
+## v1.5.7 update
+
+- New jointed ragdoll: floppier, keeps your momentum, has body and head colliders and can land any way up.
 
 ## v1.5.5 update
 

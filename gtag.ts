@@ -8,7 +8,7 @@ declare const Java: any;
 declare const console: any;
 declare const XRNode: any;
 
-const version = "1.5.5";
+const version = "1.5.8";
 let boardMaterial = null;
 let buttonClickDelay = 0.0;
 let menu = null;
@@ -84,7 +84,7 @@ let textColor: [number, number, number, number] = [1.0, 0.7450981, 0.4901961, 1.
 let buttonColor: [number, number, number, number] = [0.666, 0.333, 0.0, 1.0];
 let buttonPressedColor: [number, number, number, number] = [0.333, 0.150, 0.0, 1.0];
 
-let menuName: string = "<b>BoxyMenu</b> v1.5.5";
+let menuName: string = "<b>BoxyMenu</b> V1.5.8";
 let themeIndex = 0;
 let buttonIndex = 0;
 let favoriteColor = 2;
@@ -173,6 +173,7 @@ Il2Cpp.perform(() => {
     // Player Info Gun speech is synthesized inside the menu by eSpeak (src/tts.js),
     // so it needs no Android TTS engine or Java bridge. It plays through the Soundboard path.
     let playerInfoSpeechPending = "";
+    let playerInfoMessage = "";
     let playerInfoGunPreviousTrigger = false;
     let idCopyGunPreviousTrigger = false;
 
@@ -2009,10 +2010,11 @@ Il2Cpp.perform(() => {
                         const message = nick + " | Room actor #" + actor + " | Account creation date unavailable | First seen " + observed + " | Headset time zone " + zone;
                         playerInfoGunDelay = time + 1.0;
                         sendNotification(message, true, 15);
+                        playerInfoMessage = message;
                         speakPlayerInfo("Player information. Name: " + nick + ". Room player number: " + actor + ". Account creation date is unavailable. First seen in this room: " + observed + ". Your headset time zone is " + zone + ".");
                     } catch (e) {
                         console.log("[player info] " + e);
-                        sendNotification("Player information unavailable");
+                        sendNotification("Info Gun error: " + e, true, 15);
                     }
                 },
                 isTogglable: true,
@@ -2933,14 +2935,13 @@ Il2Cpp.perform(() => {
                     yield;
                     const sound = yield* loadWav(wav);
                     if (!findRecorder()) {
-                        sendNotification("Join voice chat before using the Info Gun");
+                        sendNotification(playerInfoMessage + " | No voice chat", true, 15);
                         return;
                     }
                     startClip(sound.clip, sound.seconds, false);
-                    sendNotification("Player information transmitted through voice chat", true, 6);
                 } catch (e) {
                     console.log("[player-info] speech failed: " + e);
-                    sendNotification("Player info voice failed: " + e);
+                    sendNotification(playerInfoMessage + " | Voice failed: " + e, true, 15);
                 }
             })();
         }
@@ -4601,10 +4602,12 @@ Il2Cpp.perform(() => {
         }
     }
 
-    // Ragdoll: gravity-driven rig motion with collision sweeps against actual world geometry.
-    // No spawn-height floor is cached, so an airborne ragdoll continues falling until it hits the map.
-    let ragdoll: { position: number[], velocity: number[], yaw: number, start: number } = null;
-    let limbs: { target: any, position: number[], velocity: number[] }[] = [];
+    // Ragdoll: a small jointed body (shoulders, hips, head, hands) with its own colliders.
+    // Momentum and gravity decide how it falls and which side it lands on.
+    type Point = { p: number[], v: number[], safe: number[], radius: number };
+    let ragdoll: { [name: string]: Point } = null;
+    let ragdollLast: number[] = null;
+    let ragdollMotion = [0, 0, 0];
 
     function sweepWorld(from: number[], to: number[], radius: number): any {
         const delta = to.map((v, i) => v - from[i]);
@@ -4643,97 +4646,162 @@ Il2Cpp.perform(() => {
         return nearest;
     }
 
+    const vAdd = (a: number[], b: number[], k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
+    const vSub = (a: number[], b: number[]) => vAdd(a, b, -1);
+    const vDot = (a: number[], b: number[]) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    const vLen = (a: number[]) => Math.hypot(a[0], a[1], a[2]);
+    const vUnit = (a: number[]) => { const l = vLen(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+    const vCross = (a: number[], b: number[]) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+
     function stopRagdoll() {
         if (!ragdoll) return;
         // Hand the rig back to the game.
         try { LocalRig.method("set_enabled").invoke(true); } catch (_) { }
         ragdoll = null;
-        limbs = [];
     }
 
     // Input/state only. The actual pose is applied after the game's own LateUpdate.
     function updateRagdoll() {
-        if (rightSecondary && !previousRagdollKey) {
-            if (ragdoll) stopRagdoll();
-            else {
-                stopChase();
-                stopEmote();
-                const transform = getTransform(LocalRig);
-                const p = xyz(transform.method("get_position").invoke());
-                const angles = transform.method("get_eulerAngles").invoke() as any;
-                ragdoll = { position: p, velocity: [0, 0, 0], yaw: angles.field("y").value, start: time };
-                // Disabled, so the game stops snapping the rig back onto you.
-                LocalRig.method("set_enabled").invoke(false);
-                limbs = ["leftHand", "rightHand"].map(name => {
-                    const target = (LocalRig.field(name).value as any).field("rigTarget").value;
-                    return { target, position: xyz(target.method("get_position").invoke()),
-                        velocity: [Math.random() * 2 - 1, Math.random(), Math.random() * 2 - 1] };
-                });
+        // Remember how fast the rig is moving so the ragdoll can carry on with it.
+        if (!ragdoll && deltaTime > 0) {
+            const here = xyz(getTransform(LocalRig).method("get_position").invoke());
+            if (ragdollLast) {
+                let velocity = vSub(here, ragdollLast).map(n => n / deltaTime);
+                if (vLen(velocity) > 40) velocity = [0, 0, 0]; // teleport, not movement
+                ragdollMotion = ragdollMotion.map((n, i) => n * 0.6 + velocity[i] * 0.4);
             }
+            ragdollLast = here;
+        }
+        if (rightSecondary && !previousRagdollKey) {
+            if (ragdoll) { stopRagdoll(); ragdollLast = null; }
+            else startRagdoll();
         }
         previousRagdollKey = rightSecondary;
     }
 
-    function simulateRagdoll() {
-        if (!ragdoll) return;
-        const t = time - ragdoll.start;
-        const dt = Math.min(0.05, Math.max(0, deltaTime));
+    function startRagdoll() {
+        stopChase();
+        stopEmote();
         const transform = getTransform(LocalRig);
-        // Re-applied each frame in case another rig mod switched it back on.
+        const root = xyz(transform.method("get_position").invoke());
+        const angles = transform.method("get_eulerAngles").invoke() as any;
+        const yaw = angles.field("y").value;
+        // Disabled, so the game stops snapping the rig back onto you.
         LocalRig.method("set_enabled").invoke(false);
 
-        // Root/body gravity. A hit on an upward-facing surface uses the rig's ground clearance;
-        // wall hits use a smaller clearance so the body stays outside the wall.
-        const oldBody = ragdoll.position.slice();
-        ragdoll.velocity[1] -= 9.8 * dt;
-        const nextBody = oldBody.map((v, i) => v + ragdoll.velocity[i] * dt);
-        const bodyHit = sweepWorld(oldBody, nextBody, 0.22);
-        if (bodyHit) {
-            const point = xyz(bodyHit.method("get_point").invoke());
-            const normal = xyz(bodyHit.method("get_normal").invoke());
-            // Matches the 0.22 sweep radius, so a resting body stays in contact instead of bouncing.
-            const clearance = 0.23;
-            ragdoll.position = point.map((v, i) => v + normal[i] * clearance);
-            const into = ragdoll.velocity.reduce((sum, v, i) => sum + v * normal[i], 0);
-            if (into < 0) ragdoll.velocity = ragdoll.velocity.map((v, i) => v - normal[i] * into * 1.08);
-            ragdoll.velocity = ragdoll.velocity.map(v => v * 0.82);
-        } else {
-            ragdoll.position = nextBody;
+        const motion = ragdollMotion;
+        const tip = Math.random() * Math.PI * 2; // which way it topples when standing still
+        const point = (x: number, y: number, z: number, radius: number, lead: number, loose: number): Point => {
+            let p = around(root, yaw, x, y, z);
+            const hit = sweepWorld(root, p, radius);
+            if (hit) p = vAdd(xyz(hit.method("get_point").invoke()), xyz(hit.method("get_normal").invoke()), radius + 0.01);
+            // The top moves faster than the hips, so a moving ragdoll trips and tumbles.
+            const v = [motion[0] * lead + Math.cos(tip) * (lead - 0.8) * 3, motion[1], motion[2] * lead + Math.sin(tip) * (lead - 0.8) * 3]
+                .map(n => n + (Math.random() - 0.5) * loose);
+            return { p, v, safe: p.slice(), radius };
+        };
+        ragdoll = {
+            left: point(-0.2, 0, 0, 0.17, 1.1, 0.4),
+            right: point(0.2, 0, 0, 0.17, 1.1, 0.4),
+            hips: point(0, -0.45, 0, 0.17, 0.8, 0.2),
+            head: point(0, 0.28, 0.02, 0.15, 1.3, 1.2),
+            leftHand: point(-0.42, -0.3, 0.08, 0.08, 1, 4),
+            rightHand: point(0.42, -0.3, 0.08, 0.08, 1, 4)
+        };
+    }
+
+    // Keeps two points between min and max apart, moving each by its share.
+    function joint(a: Point, b: Point, min: number, max: number, shareB = 0.5) {
+        const delta = vSub(b.p, a.p);
+        const length = vLen(delta) || 0.0001;
+        const wanted = Math.max(min, Math.min(max, length));
+        if (wanted === length) return;
+        const fix = (length - wanted) / length;
+        a.p = vAdd(a.p, delta, fix * (1 - shareB));
+        b.p = vAdd(b.p, delta, -fix * shareB);
+    }
+
+    // Body collider: pushes a point out of the capsule from a to b.
+    function keepOut(point: Point, a: number[], b: number[], radius: number, fallback: number[]) {
+        const line = vSub(b, a);
+        const t = Math.max(0, Math.min(1, vDot(vSub(point.p, a), line) / (vDot(line, line) || 1)));
+        const near = vAdd(a, line, t);
+        const away = vSub(point.p, near);
+        const length = vLen(away);
+        if (length < radius) point.p = vAdd(near, length > 0.01 ? vUnit(away) : fallback, radius);
+    }
+
+    function stepRagdoll(dt: number) {
+        const { left, right, hips, head, leftHand, rightHand } = ragdoll;
+        const points = [left, right, hips, head, leftHand, rightHand];
+        for (const point of points) {
+            point.v[1] -= 9.8 * dt;
+            point.p = vAdd(point.safe, point.v, dt);
         }
-
-        transform.method("set_position").invoke(ragdoll.position);
-        const pitch = -Math.min(90, 250 * t * t);
-        transform.method("set_rotation").invoke(Quaternion.method("Euler", 3).invoke(pitch, ragdoll.yaw, Math.min(20, 40 * t)));
-        const chest = ragdoll.position.slice();
-
-        for (const limb of limbs) {
-            const old = limb.position.slice();
-            limb.velocity[1] -= 9.8 * dt;
-            let next = old.map((v, i) => v + limb.velocity[i] * dt);
-
-            // Keep the arms within reach of the torso, but never pin them to a fake floor.
-            const offset = next.map((v, i) => v - chest[i]);
-            const reach = Math.hypot(offset[0], offset[1], offset[2]);
-            if (reach > 0.7) offset.forEach((v, i) => next[i] = chest[i] + v * 0.7 / reach);
-
-            const handHit = sweepWorld(old, next, 0.06);
-            if (handHit) {
-                const point = xyz(handHit.method("get_point").invoke());
-                const normal = xyz(handHit.method("get_normal").invoke());
-                next = point.map((v, i) => v + normal[i] * 0.07);
-                const into = limb.velocity.reduce((sum, v, i) => sum + v * normal[i], 0);
-                if (into < 0) limb.velocity = limb.velocity.map((v, i) => v - normal[i] * into * 1.05);
-                limb.velocity = limb.velocity.map(v => v * 0.78);
+        for (let pass = 0; pass < 5; pass++) {
+            joint(left, right, 0.4, 0.4);
+            joint(left, hips, 0.494, 0.494);
+            joint(right, hips, 0.494, 0.494);
+            // Loose neck: the head can swing, but cannot fold down into the chest.
+            joint(left, head, 0.3, 0.36, 0.8);
+            joint(right, head, 0.3, 0.36, 0.8);
+            joint(hips, head, 0.6, 0.74, 0.8);
+            joint(left, leftHand, 0.3, 0.65, 0.92);
+            joint(right, rightHand, 0.3, 0.65, 0.92);
+            const chest = vAdd(left.p, vSub(right.p, left.p), 0.5);
+            const side = vUnit(vSub(right.p, left.p));
+            for (const [hand, sign] of [[leftHand, -1], [rightHand, 1]] as [Point, number][]) {
+                const out = side.map(n => n * sign);
+                keepOut(hand, chest, hips.p, 0.3, out);
+                keepOut(hand, head.p, head.p, 0.24, out);
             }
-            // Stop speed building up while a hand is held by the arm's reach.
-            if (!handHit && reach > 0.7 && dt > 0) limb.velocity = next.map((v, i) => (v - old[i]) / dt * 0.9);
-            limb.position = next;
-            limb.target.method("set_position").invoke(next);
+            keepOut(leftHand, rightHand.p, rightHand.p, 0.14, side.map(n => -n));
         }
+        for (const point of points) {
+            let velocity = vSub(point.p, point.safe).map(n => n / dt);
+            const hit = sweepWorld(point.safe, point.p, point.radius);
+            if (hit) {
+                const normal = xyz(hit.method("get_normal").invoke());
+                point.p = vAdd(xyz(hit.method("get_point").invoke()), normal, point.radius + 0.01);
+                const into = vDot(velocity, normal);
+                if (into < 0) velocity = vAdd(velocity, normal, -into * 1.15); // small bounce
+                velocity = velocity.map(n => n * (1 - 3 * dt)); // ground friction
+            }
+            point.v = velocity.map(n => n * (1 - 0.15 * dt));
+            point.safe = point.p.slice();
+        }
+    }
 
-        const flop = Math.sin(t * 9) * Math.exp(-t * 1.5) * 50;
+    function simulateRagdoll() {
+        if (!ragdoll) return;
+        const total = Math.min(0.05, Math.max(0, deltaTime));
+        if (total <= 0) return;
+        stepRagdoll(total);
+
+        const { left, right, hips, head, leftHand, rightHand } = ragdoll;
+        const chest = vAdd(left.p, vSub(right.p, left.p), 0.5);
+        const up = vUnit(vSub(chest, hips.p));
+        const forward = vUnit(vCross(vSub(right.p, left.p), up));
+        const look = (f: number[], u: number[]) => Quaternion.method("LookRotation", 2).invoke(f, u);
+        const rotation = look(forward, up);
+
+        // Re-applied each frame in case another rig mod switched it back on.
+        LocalRig.method("set_enabled").invoke(false);
+        const transform = getTransform(LocalRig);
+        transform.method("set_position").invoke(chest);
+        transform.method("set_rotation").invoke(rotation);
+        for (const [name, hand] of [["leftHand", leftHand], ["rightHand", rightHand]] as [string, Point][]) {
+            const target = (LocalRig.field(name).value as any).field("rigTarget").value;
+            target.method("set_position").invoke(hand.p);
+            target.method("set_rotation").invoke(rotation);
+        }
+        // The head lolls toward where its weight is, limited so it stays out of the torso.
+        const neck = vUnit(vSub(head.p, chest));
+        const tilt = (axis: number[]) => Math.max(-0.45, Math.min(0.45, vDot(neck, axis)));
+        const headUp = vUnit(vAdd(vAdd(up, forward, tilt(forward)), vUnit(vSub(right.p, left.p)), tilt(vUnit(vSub(right.p, left.p)))));
+        const headForward = vUnit(vAdd(forward, headUp, -vDot(forward, headUp)));
         (LocalRig.field("head").value as any).field("rigTarget").value.method("set_rotation")
-            .invoke(Quaternion.method("Euler", 3).invoke(pitch + flop, ragdoll.yaw + flop, flop));
+            .invoke(look(headForward, headUp));
     }
 
     // Type 0-255 on the in-game computer's colour screen
@@ -4785,11 +4853,8 @@ Il2Cpp.perform(() => {
     let chaseRig: any = null;
     let nextChaseLookup = 0;
     let rufusPosition: number[] = null;
-    let rufusHeading: number[] = null;
-    let rufusSpeed = 20;
-    let rufusFarTime = 0;
-    let rufusPassing = false;
-    let rufusMiss = [0, 0, 0];
+    let rufusVelocity = [0, 0, 0];
+    let rufusYaw: number = null;
     let tpSequence = 0;
     const tpSeen: { [id: string]: number } = {};
     let nextTpRead = 0;
@@ -4825,7 +4890,7 @@ Il2Cpp.perform(() => {
             const roomName = roomNameValue.isNull() ? "room" : roomNameValue.content;
             if (roomName != playerSeenRoom) {
                 playerSeenRoom = roomName;
-                for (const key of Object.keys(playerFirstSeen)) delete playerFirstSeen[key];
+                for (const key of globalThis.Object.keys(playerFirstSeen)) delete playerFirstSeen[key];
             }
             const list = PhotonNetwork.method("get_PlayerListOthers").invoke() as any;
             for (let i = 0; i < list.length; i++) {
@@ -4960,10 +5025,8 @@ Il2Cpp.perform(() => {
         chasing = id;
         chaseRig = null;
         rufusPosition = null;
-        rufusHeading = null;
-        rufusSpeed = 20;
-        rufusFarTime = 0;
-        rufusPassing = false;
+        rufusVelocity = [0, 0, 0];
+        rufusYaw = null;
         stopEmote();
     }
 
@@ -5010,44 +5073,34 @@ Il2Cpp.perform(() => {
         head[1] += 0.15;
         if (!rufusPosition) rufusPosition = xyz(getTransform(LocalRig).method("get_position").invoke());
 
-        // Fly-bys: aim, overshoot a little, turn, come back. Speed stays between 20 and 50.
-        const unit = (v: number[]) => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return v.map(n => n / l); };
-        const aim = head.map((v, i) => v + rufusMiss[i] - rufusPosition[i]);
-        const distance = Math.hypot(aim[0], aim[1], aim[2]);
-        const want = unit(aim);
-        if (!rufusHeading) rufusHeading = want;
-        const facing = rufusHeading[0] * want[0] + rufusHeading[1] * want[1] + rufusHeading[2] * want[2];
-
-        // Just went past: keep going straight for a couple of metres, and pick the next near miss.
-        if (facing < 0 && distance < 1.5) {
-            if (!rufusPassing) rufusMiss = [Math.random() - 0.5, Math.random() * 0.4 - 0.2, Math.random() - 0.5].map(n => n * 0.7);
-            rufusPassing = true;
-        } else rufusPassing = false;
-
-        let turning = false;
-        const angle = Math.acos(Math.max(-1, Math.min(1, facing)));
-        if (!rufusPassing && angle > 0.001) {
-            turning = angle > 1.8;
-            // rotate the heading toward the target at up to 16 radians a second
-            let side = unit(want.map((v, i) => v - rufusHeading[i] * facing));
-            if (angle > 3.1) side = unit([rufusHeading[2], 0, -rufusHeading[0]]);
-            const turn = Math.min(angle, 16 * dt);
-            rufusHeading = unit(rufusHeading.map((v, i) => v * Math.cos(turn) + side[i] * Math.sin(turn)));
+        // Steady pull toward the target: he glides through, drifts a few metres past and swings back.
+        const away = head.map((v, i) => v - rufusPosition[i]);
+        const distance = Math.hypot(away[0], away[1], away[2]) || 0.001;
+        const want = away.map(v => v / distance);
+        const along = rufusVelocity.reduce((sum, v, i) => sum + v * want[i], 0);
+        rufusVelocity = rufusVelocity.map((v, i) => {
+            const sideways = v - want[i] * along; // bleed this off so he doesn't orbit
+            return v + want[i] * 9 * dt - sideways * Math.min(1, 2.5 * dt);
+        });
+        const speed = Math.hypot(rufusVelocity[0], rufusVelocity[1], rufusVelocity[2]);
+        const top = distance > 15 ? 12 : 8;
+        if (speed > top) {
+            const eased = Math.max(top, speed - 9 * dt);
+            rufusVelocity = rufusVelocity.map(v => v * eased / speed);
         }
+        rufusPosition = rufusPosition.map((v, i) => v + rufusVelocity[i] * dt);
 
-        // Long chases wind up toward 50; close passes sit around 28; turns slow to 20.
-        rufusFarTime = distance > 10 ? rufusFarTime + dt : 0;
-        const cruise = Math.min(50, 28 + rufusFarTime * 12, 28 + Math.max(0, distance - 6) * 2);
-        const goal = turning ? 20 : cruise;
-        rufusSpeed += Math.max(-60 * dt, Math.min(60 * dt, goal - rufusSpeed));
-        rufusPosition = rufusPosition.map((v, i) => v + rufusHeading[i] * rufusSpeed * dt);
-
-        const h = rufusHeading;
-        const yaw = Math.atan2(h[0], h[2]) * 180 / Math.PI;
-        const pitch = Math.max(-20, Math.min(100, 60 - Math.asin(Math.max(-1, Math.min(1, h[1]))) * 180 / Math.PI));
-        const reach = (side: number) => around(rufusPosition, yaw, side * 0.22, h[1] * 0.8 + 0.05, 0.8);
-        const right = distance < 1.5 ? head : reach(1); // swipe at them on the way past
-        poseRig(rufusPosition, pitch, yaw, turning ? 35 : Math.sin(time * 6) * 8, reach(-1), right, [10, yaw, 0]);
+        // Turn smoothly to face them
+        const targetYaw = Math.atan2(away[0], away[2]) * 180 / Math.PI;
+        if (rufusYaw === null) rufusYaw = targetYaw;
+        rufusYaw += ((targetYaw - rufusYaw) % 360 + 540) % 360 - 180 > 0
+            ? Math.min(240 * dt, ((targetYaw - rufusYaw) % 360 + 540) % 360 - 180)
+            : Math.max(-240 * dt, ((targetYaw - rufusYaw) % 360 + 540) % 360 - 180);
+        const radians = rufusYaw * Math.PI / 180;
+        const forwardSpeed = rufusVelocity[0] * Math.sin(radians) + rufusVelocity[2] * Math.cos(radians);
+        const pitch = Math.max(-30, Math.min(30, forwardSpeed * 4));
+        const arm = (side: number) => around(rufusPosition, rufusYaw, side * 0.85, -0.05, 0);
+        poseRig(rufusPosition, pitch, rufusYaw, 0, arm(-1), arm(1), [0, rufusYaw, 0]);
     }
 
     // Emotes: hand-made versions of the dances. Hands are [right, up, forward] from the body.
@@ -5145,7 +5198,7 @@ Il2Cpp.perform(() => {
         setTab(20, [
             button("Exit Emote Mods", () => { currentCategory = 4; currentPage = 0; }),
             button("Stop Emote", () => stopEmote()),
-            ...Object.keys(emotes).map(name => button(name, () => startEmote(name)))
+            ...globalThis.Object.keys(emotes).map(name => button(name, () => startEmote(name)))
         ]);
     }
 

@@ -4036,7 +4036,7 @@ breathw 150 150 200 200 400 400
 
 ;
 (() => {
-  const version = "1.5.5";
+  const version = "1.5.8";
   let boardMaterial = null;
   let buttonClickDelay = 0;
   let menu = null;
@@ -4094,7 +4094,7 @@ breathw 150 150 200 200 400 400
   let textColor = [1, 0.7450981, 0.4901961, 1];
   let buttonColor = [0.666, 0.333, 0, 1];
   let buttonPressedColor = [0.333, 0.15, 0, 1];
-  let menuName = "<b>BoxyMenu</b> v1.5.5";
+  let menuName = "<b>BoxyMenu</b> V1.5.8";
   let themeIndex = 0;
   let buttonIndex = 0;
   let favoriteColor = 2;
@@ -4172,6 +4172,7 @@ breathw 150 150 200 200 400 400
     const Font = UnityEngineTextRendering.class("UnityEngine.Font");
     const TextMeshPro = UnityTextMeshPro.class("TMPro.TextMeshPro");
     let playerInfoSpeechPending = "";
+    let playerInfoMessage = "";
     let playerInfoGunPreviousTrigger = false;
     let idCopyGunPreviousTrigger = false;
     function speakPlayerInfo(text) {
@@ -5843,10 +5844,11 @@ breathw 150 150 200 200 400 400
               const message = nick + " | Room actor #" + actor + " | Account creation date unavailable | First seen " + observed + " | Headset time zone " + zone;
               playerInfoGunDelay = time + 1;
               sendNotification(message, true, 15);
+              playerInfoMessage = message;
               speakPlayerInfo("Player information. Name: " + nick + ". Room player number: " + actor + ". Account creation date is unavailable. First seen in this room: " + observed + ". Your headset time zone is " + zone + ".");
             } catch (e) {
               console.log("[player info] " + e);
-              sendNotification("Player information unavailable");
+              sendNotification("Info Gun error: " + e, true, 15);
             }
           },
           isTogglable: true,
@@ -6788,14 +6790,13 @@ breathw 150 150 200 200 400 400
             yield;
             const sound = yield* loadWav(wav);
             if (!findRecorder()) {
-              sendNotification("Join voice chat before using the Info Gun");
+              sendNotification(playerInfoMessage + " | No voice chat", true, 15);
               return;
             }
             startClip(sound.clip, sound.seconds, false);
-            sendNotification("Player information transmitted through voice chat", true, 6);
           } catch (e) {
             console.log("[player-info] speech failed: " + e);
-            sendNotification("Player info voice failed: " + e);
+            sendNotification(playerInfoMessage + " | Voice failed: " + e, true, 15);
           }
         })();
       }
@@ -8502,7 +8503,8 @@ breathw 150 150 200 200 400 400
       }
     }
     let ragdoll = null;
-    let limbs = [];
+    let ragdollLast = null;
+    let ragdollMotion = [0, 0, 0];
     function sweepWorld(from, to, radius) {
       const delta = to.map((v, i) => v - from[i]);
       const distance = Math.hypot(delta[0], delta[1], delta[2]);
@@ -8540,6 +8542,15 @@ breathw 150 150 200 200 400 400
       }
       return nearest;
     }
+    const vAdd = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
+    const vSub = (a, b) => vAdd(a, b, -1);
+    const vDot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    const vLen = (a) => Math.hypot(a[0], a[1], a[2]);
+    const vUnit = (a) => {
+      const l = vLen(a) || 1;
+      return [a[0] / l, a[1] / l, a[2] / l];
+    };
+    const vCross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
     function stopRagdoll() {
       if (!ragdoll) return;
       try {
@@ -8547,78 +8558,132 @@ breathw 150 150 200 200 400 400
       } catch (_) {
       }
       ragdoll = null;
-      limbs = [];
     }
     function updateRagdoll() {
-      if (rightSecondary && !previousRagdollKey) {
-        if (ragdoll) stopRagdoll();
-        else {
-          stopChase();
-          stopEmote();
-          const transform = getTransform(LocalRig);
-          const p = xyz(transform.method("get_position").invoke());
-          const angles = transform.method("get_eulerAngles").invoke();
-          ragdoll = { position: p, velocity: [0, 0, 0], yaw: angles.field("y").value, start: time };
-          LocalRig.method("set_enabled").invoke(false);
-          limbs = ["leftHand", "rightHand"].map((name) => {
-            const target = LocalRig.field(name).value.field("rigTarget").value;
-            return {
-              target,
-              position: xyz(target.method("get_position").invoke()),
-              velocity: [Math.random() * 2 - 1, Math.random(), Math.random() * 2 - 1]
-            };
-          });
+      if (!ragdoll && deltaTime > 0) {
+        const here = xyz(getTransform(LocalRig).method("get_position").invoke());
+        if (ragdollLast) {
+          let velocity = vSub(here, ragdollLast).map((n) => n / deltaTime);
+          if (vLen(velocity) > 40) velocity = [0, 0, 0];
+          ragdollMotion = ragdollMotion.map((n, i) => n * 0.6 + velocity[i] * 0.4);
         }
+        ragdollLast = here;
+      }
+      if (rightSecondary && !previousRagdollKey) {
+        if (ragdoll) {
+          stopRagdoll();
+          ragdollLast = null;
+        } else startRagdoll();
       }
       previousRagdollKey = rightSecondary;
     }
+    function startRagdoll() {
+      stopChase();
+      stopEmote();
+      const transform = getTransform(LocalRig);
+      const root = xyz(transform.method("get_position").invoke());
+      const angles = transform.method("get_eulerAngles").invoke();
+      const yaw = angles.field("y").value;
+      LocalRig.method("set_enabled").invoke(false);
+      const motion = ragdollMotion;
+      const tip = Math.random() * Math.PI * 2;
+      const point = (x, y, z, radius, lead, loose) => {
+        let p = around(root, yaw, x, y, z);
+        const hit = sweepWorld(root, p, radius);
+        if (hit) p = vAdd(xyz(hit.method("get_point").invoke()), xyz(hit.method("get_normal").invoke()), radius + 0.01);
+        const v = [motion[0] * lead + Math.cos(tip) * (lead - 0.8) * 3, motion[1], motion[2] * lead + Math.sin(tip) * (lead - 0.8) * 3].map((n) => n + (Math.random() - 0.5) * loose);
+        return { p, v, safe: p.slice(), radius };
+      };
+      ragdoll = {
+        left: point(-0.2, 0, 0, 0.17, 1.1, 0.4),
+        right: point(0.2, 0, 0, 0.17, 1.1, 0.4),
+        hips: point(0, -0.45, 0, 0.17, 0.8, 0.2),
+        head: point(0, 0.28, 0.02, 0.15, 1.3, 1.2),
+        leftHand: point(-0.42, -0.3, 0.08, 0.08, 1, 4),
+        rightHand: point(0.42, -0.3, 0.08, 0.08, 1, 4)
+      };
+    }
+    function joint(a, b, min, max, shareB = 0.5) {
+      const delta = vSub(b.p, a.p);
+      const length = vLen(delta) || 1e-4;
+      const wanted = Math.max(min, Math.min(max, length));
+      if (wanted === length) return;
+      const fix = (length - wanted) / length;
+      a.p = vAdd(a.p, delta, fix * (1 - shareB));
+      b.p = vAdd(b.p, delta, -fix * shareB);
+    }
+    function keepOut(point, a, b, radius, fallback) {
+      const line = vSub(b, a);
+      const t = Math.max(0, Math.min(1, vDot(vSub(point.p, a), line) / (vDot(line, line) || 1)));
+      const near = vAdd(a, line, t);
+      const away = vSub(point.p, near);
+      const length = vLen(away);
+      if (length < radius) point.p = vAdd(near, length > 0.01 ? vUnit(away) : fallback, radius);
+    }
+    function stepRagdoll(dt) {
+      const { left, right, hips, head, leftHand, rightHand } = ragdoll;
+      const points = [left, right, hips, head, leftHand, rightHand];
+      for (const point of points) {
+        point.v[1] -= 9.8 * dt;
+        point.p = vAdd(point.safe, point.v, dt);
+      }
+      for (let pass = 0; pass < 5; pass++) {
+        joint(left, right, 0.4, 0.4);
+        joint(left, hips, 0.494, 0.494);
+        joint(right, hips, 0.494, 0.494);
+        joint(left, head, 0.3, 0.36, 0.8);
+        joint(right, head, 0.3, 0.36, 0.8);
+        joint(hips, head, 0.6, 0.74, 0.8);
+        joint(left, leftHand, 0.3, 0.65, 0.92);
+        joint(right, rightHand, 0.3, 0.65, 0.92);
+        const chest = vAdd(left.p, vSub(right.p, left.p), 0.5);
+        const side = vUnit(vSub(right.p, left.p));
+        for (const [hand, sign] of [[leftHand, -1], [rightHand, 1]]) {
+          const out = side.map((n) => n * sign);
+          keepOut(hand, chest, hips.p, 0.3, out);
+          keepOut(hand, head.p, head.p, 0.24, out);
+        }
+        keepOut(leftHand, rightHand.p, rightHand.p, 0.14, side.map((n) => -n));
+      }
+      for (const point of points) {
+        let velocity = vSub(point.p, point.safe).map((n) => n / dt);
+        const hit = sweepWorld(point.safe, point.p, point.radius);
+        if (hit) {
+          const normal = xyz(hit.method("get_normal").invoke());
+          point.p = vAdd(xyz(hit.method("get_point").invoke()), normal, point.radius + 0.01);
+          const into = vDot(velocity, normal);
+          if (into < 0) velocity = vAdd(velocity, normal, -into * 1.15);
+          velocity = velocity.map((n) => n * (1 - 3 * dt));
+        }
+        point.v = velocity.map((n) => n * (1 - 0.15 * dt));
+        point.safe = point.p.slice();
+      }
+    }
     function simulateRagdoll() {
       if (!ragdoll) return;
-      const t = time - ragdoll.start;
-      const dt = Math.min(0.05, Math.max(0, deltaTime));
-      const transform = getTransform(LocalRig);
+      const total = Math.min(0.05, Math.max(0, deltaTime));
+      if (total <= 0) return;
+      stepRagdoll(total);
+      const { left, right, hips, head, leftHand, rightHand } = ragdoll;
+      const chest = vAdd(left.p, vSub(right.p, left.p), 0.5);
+      const up = vUnit(vSub(chest, hips.p));
+      const forward = vUnit(vCross(vSub(right.p, left.p), up));
+      const look = (f, u) => Quaternion.method("LookRotation", 2).invoke(f, u);
+      const rotation = look(forward, up);
       LocalRig.method("set_enabled").invoke(false);
-      const oldBody = ragdoll.position.slice();
-      ragdoll.velocity[1] -= 9.8 * dt;
-      const nextBody = oldBody.map((v, i) => v + ragdoll.velocity[i] * dt);
-      const bodyHit = sweepWorld(oldBody, nextBody, 0.22);
-      if (bodyHit) {
-        const point = xyz(bodyHit.method("get_point").invoke());
-        const normal = xyz(bodyHit.method("get_normal").invoke());
-        const clearance = 0.23;
-        ragdoll.position = point.map((v, i) => v + normal[i] * clearance);
-        const into = ragdoll.velocity.reduce((sum, v, i) => sum + v * normal[i], 0);
-        if (into < 0) ragdoll.velocity = ragdoll.velocity.map((v, i) => v - normal[i] * into * 1.08);
-        ragdoll.velocity = ragdoll.velocity.map((v) => v * 0.82);
-      } else {
-        ragdoll.position = nextBody;
+      const transform = getTransform(LocalRig);
+      transform.method("set_position").invoke(chest);
+      transform.method("set_rotation").invoke(rotation);
+      for (const [name, hand] of [["leftHand", leftHand], ["rightHand", rightHand]]) {
+        const target = LocalRig.field(name).value.field("rigTarget").value;
+        target.method("set_position").invoke(hand.p);
+        target.method("set_rotation").invoke(rotation);
       }
-      transform.method("set_position").invoke(ragdoll.position);
-      const pitch = -Math.min(90, 250 * t * t);
-      transform.method("set_rotation").invoke(Quaternion.method("Euler", 3).invoke(pitch, ragdoll.yaw, Math.min(20, 40 * t)));
-      const chest = ragdoll.position.slice();
-      for (const limb of limbs) {
-        const old = limb.position.slice();
-        limb.velocity[1] -= 9.8 * dt;
-        let next = old.map((v, i) => v + limb.velocity[i] * dt);
-        const offset = next.map((v, i) => v - chest[i]);
-        const reach = Math.hypot(offset[0], offset[1], offset[2]);
-        if (reach > 0.7) offset.forEach((v, i) => next[i] = chest[i] + v * 0.7 / reach);
-        const handHit = sweepWorld(old, next, 0.06);
-        if (handHit) {
-          const point = xyz(handHit.method("get_point").invoke());
-          const normal = xyz(handHit.method("get_normal").invoke());
-          next = point.map((v, i) => v + normal[i] * 0.07);
-          const into = limb.velocity.reduce((sum, v, i) => sum + v * normal[i], 0);
-          if (into < 0) limb.velocity = limb.velocity.map((v, i) => v - normal[i] * into * 1.05);
-          limb.velocity = limb.velocity.map((v) => v * 0.78);
-        }
-        if (!handHit && reach > 0.7 && dt > 0) limb.velocity = next.map((v, i) => (v - old[i]) / dt * 0.9);
-        limb.position = next;
-        limb.target.method("set_position").invoke(next);
-      }
-      const flop = Math.sin(t * 9) * Math.exp(-t * 1.5) * 50;
-      LocalRig.field("head").value.field("rigTarget").value.method("set_rotation").invoke(Quaternion.method("Euler", 3).invoke(pitch + flop, ragdoll.yaw + flop, flop));
+      const neck = vUnit(vSub(head.p, chest));
+      const tilt = (axis) => Math.max(-0.45, Math.min(0.45, vDot(neck, axis)));
+      const headUp = vUnit(vAdd(vAdd(up, forward, tilt(forward)), vUnit(vSub(right.p, left.p)), tilt(vUnit(vSub(right.p, left.p)))));
+      const headForward = vUnit(vAdd(forward, headUp, -vDot(forward, headUp)));
+      LocalRig.field("head").value.field("rigTarget").value.method("set_rotation").invoke(look(headForward, headUp));
     }
     let typed = 0, typedChannel = -1, typedAt = 0;
     const digitNames = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
@@ -8667,11 +8732,8 @@ breathw 150 150 200 200 400 400
     let chaseRig = null;
     let nextChaseLookup = 0;
     let rufusPosition = null;
-    let rufusHeading = null;
-    let rufusSpeed = 20;
-    let rufusFarTime = 0;
-    let rufusPassing = false;
-    let rufusMiss = [0, 0, 0];
+    let rufusVelocity = [0, 0, 0];
+    let rufusYaw = null;
     let tpSequence = 0;
     const tpSeen = {};
     let nextTpRead = 0;
@@ -8703,7 +8765,7 @@ breathw 150 150 200 200 400 400
         const roomName = roomNameValue.isNull() ? "room" : roomNameValue.content;
         if (roomName != playerSeenRoom) {
           playerSeenRoom = roomName;
-          for (const key of Object.keys(playerFirstSeen)) delete playerFirstSeen[key];
+          for (const key of globalThis.Object.keys(playerFirstSeen)) delete playerFirstSeen[key];
         }
         const list = PhotonNetwork.method("get_PlayerListOthers").invoke();
         for (let i = 0; i < list.length; i++) {
@@ -8833,10 +8895,8 @@ breathw 150 150 200 200 400 400
       chasing = id;
       chaseRig = null;
       rufusPosition = null;
-      rufusHeading = null;
-      rufusSpeed = 20;
-      rufusFarTime = 0;
-      rufusPassing = false;
+      rufusVelocity = [0, 0, 0];
+      rufusYaw = null;
       stopEmote();
     }
     function stopChase() {
@@ -8876,39 +8936,29 @@ breathw 150 150 200 200 400 400
       const head = xyz(getTransform(chaseRig).method("get_position").invoke());
       head[1] += 0.15;
       if (!rufusPosition) rufusPosition = xyz(getTransform(LocalRig).method("get_position").invoke());
-      const unit = (v) => {
-        const l = Math.hypot(v[0], v[1], v[2]) || 1;
-        return v.map((n) => n / l);
-      };
-      const aim = head.map((v, i) => v + rufusMiss[i] - rufusPosition[i]);
-      const distance = Math.hypot(aim[0], aim[1], aim[2]);
-      const want = unit(aim);
-      if (!rufusHeading) rufusHeading = want;
-      const facing = rufusHeading[0] * want[0] + rufusHeading[1] * want[1] + rufusHeading[2] * want[2];
-      if (facing < 0 && distance < 1.5) {
-        if (!rufusPassing) rufusMiss = [Math.random() - 0.5, Math.random() * 0.4 - 0.2, Math.random() - 0.5].map((n) => n * 0.7);
-        rufusPassing = true;
-      } else rufusPassing = false;
-      let turning = false;
-      const angle = Math.acos(Math.max(-1, Math.min(1, facing)));
-      if (!rufusPassing && angle > 1e-3) {
-        turning = angle > 1.8;
-        let side = unit(want.map((v, i) => v - rufusHeading[i] * facing));
-        if (angle > 3.1) side = unit([rufusHeading[2], 0, -rufusHeading[0]]);
-        const turn = Math.min(angle, 16 * dt);
-        rufusHeading = unit(rufusHeading.map((v, i) => v * Math.cos(turn) + side[i] * Math.sin(turn)));
+      const away = head.map((v, i) => v - rufusPosition[i]);
+      const distance = Math.hypot(away[0], away[1], away[2]) || 1e-3;
+      const want = away.map((v) => v / distance);
+      const along = rufusVelocity.reduce((sum, v, i) => sum + v * want[i], 0);
+      rufusVelocity = rufusVelocity.map((v, i) => {
+        const sideways = v - want[i] * along;
+        return v + want[i] * 9 * dt - sideways * Math.min(1, 2.5 * dt);
+      });
+      const speed = Math.hypot(rufusVelocity[0], rufusVelocity[1], rufusVelocity[2]);
+      const top = distance > 15 ? 12 : 8;
+      if (speed > top) {
+        const eased = Math.max(top, speed - 9 * dt);
+        rufusVelocity = rufusVelocity.map((v) => v * eased / speed);
       }
-      rufusFarTime = distance > 10 ? rufusFarTime + dt : 0;
-      const cruise = Math.min(50, 28 + rufusFarTime * 12, 28 + Math.max(0, distance - 6) * 2);
-      const goal = turning ? 20 : cruise;
-      rufusSpeed += Math.max(-60 * dt, Math.min(60 * dt, goal - rufusSpeed));
-      rufusPosition = rufusPosition.map((v, i) => v + rufusHeading[i] * rufusSpeed * dt);
-      const h = rufusHeading;
-      const yaw = Math.atan2(h[0], h[2]) * 180 / Math.PI;
-      const pitch = Math.max(-20, Math.min(100, 60 - Math.asin(Math.max(-1, Math.min(1, h[1]))) * 180 / Math.PI));
-      const reach = (side) => around(rufusPosition, yaw, side * 0.22, h[1] * 0.8 + 0.05, 0.8);
-      const right = distance < 1.5 ? head : reach(1);
-      poseRig(rufusPosition, pitch, yaw, turning ? 35 : Math.sin(time * 6) * 8, reach(-1), right, [10, yaw, 0]);
+      rufusPosition = rufusPosition.map((v, i) => v + rufusVelocity[i] * dt);
+      const targetYaw = Math.atan2(away[0], away[2]) * 180 / Math.PI;
+      if (rufusYaw === null) rufusYaw = targetYaw;
+      rufusYaw += ((targetYaw - rufusYaw) % 360 + 540) % 360 - 180 > 0 ? Math.min(240 * dt, ((targetYaw - rufusYaw) % 360 + 540) % 360 - 180) : Math.max(-240 * dt, ((targetYaw - rufusYaw) % 360 + 540) % 360 - 180);
+      const radians = rufusYaw * Math.PI / 180;
+      const forwardSpeed = rufusVelocity[0] * Math.sin(radians) + rufusVelocity[2] * Math.cos(radians);
+      const pitch = Math.max(-30, Math.min(30, forwardSpeed * 4));
+      const arm = (side) => around(rufusPosition, rufusYaw, side * 0.85, -0.05, 0);
+      poseRig(rufusPosition, pitch, rufusYaw, 0, arm(-1), arm(1), [0, rufusYaw, 0]);
     }
     const sin = Math.sin, abs = Math.abs;
     const swing = (t, speed) => sin(t * speed * Math.PI * 2);
@@ -9019,7 +9069,7 @@ breathw 150 150 200 200 400 400
           currentPage = 0;
         }),
         button("Stop Emote", () => stopEmote()),
-        ...Object.keys(emotes).map((name) => button(name, () => startEmote(name)))
+        ...globalThis.Object.keys(emotes).map((name) => button(name, () => startEmote(name)))
       ]);
     }
     const LateUpdate = GTPlayer.method("LateUpdate");
