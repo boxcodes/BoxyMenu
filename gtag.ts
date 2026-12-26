@@ -8,7 +8,7 @@ declare const Java: any;
 declare const console: any;
 declare const XRNode: any;
 
-const version = "1.5.8";
+const version = "1.5.9";
 let boardMaterial = null;
 let buttonClickDelay = 0.0;
 let menu = null;
@@ -84,7 +84,7 @@ let textColor: [number, number, number, number] = [1.0, 0.7450981, 0.4901961, 1.
 let buttonColor: [number, number, number, number] = [0.666, 0.333, 0.0, 1.0];
 let buttonPressedColor: [number, number, number, number] = [0.333, 0.150, 0.0, 1.0];
 
-let menuName: string = "<b>BoxyMenu</b> V1.5.8";
+let menuName: string = "<b>BoxyMenu</b> V1.5.9";
 let themeIndex = 0;
 let buttonIndex = 0;
 let favoriteColor = 2;
@@ -685,8 +685,11 @@ Il2Cpp.perform(() => {
         let EndPosition;
         if (gunLocked) {
             EndPosition = getTransform(lockTarget).method("get_position").invoke();
-        } else {
+        } else if (finalRay) {
             EndPosition = finalRay.method("get_point").invoke();
+        } else {
+            // pointing at open sky: nothing was hit, so the beam just runs out far ahead
+            EndPosition = Vector3.method("op_Addition").invoke(StartPosition, Vector3.method("op_Multiply").invoke(Direction, 512));
         }
 
         if (Vector3.method("op_Equality").invoke(EndPosition, zeroVector)) {
@@ -1979,8 +1982,9 @@ Il2Cpp.perform(() => {
                 method: () => {
                     const triggerPressed = rightGrab && rightTrigger && !playerInfoGunPreviousTrigger;
                     playerInfoGunPreviousTrigger = rightGrab && rightTrigger;
-                    if (!rightGrab || !triggerPressed || time <= playerInfoGunDelay) return;
-                    const gunData = renderGun();
+                    if (!rightGrab) return;
+                    const gunData = renderGun(); // beam shows the whole time grip is held
+                    if (!triggerPressed || time <= playerInfoGunDelay) return;
                     const ray = gunData.ray;
                     if (!ray) return;
                     const collider = ray.method("get_collider").invoke();
@@ -2025,8 +2029,9 @@ Il2Cpp.perform(() => {
                 method: () => {
                     const triggerPressed = rightGrab && rightTrigger && !idCopyGunPreviousTrigger;
                     idCopyGunPreviousTrigger = rightGrab && rightTrigger;
-                    if (!rightGrab || !triggerPressed || time <= idCopyGunDelay) return;
-                    const gunData = renderGun();
+                    if (!rightGrab) return;
+                    const gunData = renderGun(); // beam shows the whole time grip is held
+                    if (!triggerPressed || time <= idCopyGunDelay) return;
                     const ray = gunData.ray;
                     if (!ray) return;
                     const collider = ray.method("get_collider").invoke();
@@ -2067,7 +2072,7 @@ Il2Cpp.perform(() => {
                         const ray = gunData.ray;
 
                         if (rightTrigger) {
-                            const gunTarget = getComponentInParent(ray.method("get_collider").invoke(), VRRig);
+                            const gunTarget = ray ? getComponentInParent(ray.method("get_collider").invoke(), VRRig) : null;
                             if (gunTarget && !gunTarget.handle.isNull() && time > idGunDelay) {
                                 if (!playerIsLocal(gunTarget)) {
                                     idGunDelay = time + 0.5;
@@ -2161,7 +2166,7 @@ Il2Cpp.perform(() => {
                         const ray = gunData.ray;
 
                         if (rightTrigger) {
-                            const gunTarget = getComponentInParent(ray.method("get_collider").invoke(), VRRig);
+                            const gunTarget = ray ? getComponentInParent(ray.method("get_collider").invoke(), VRRig) : null;
                             if (gunTarget && !gunTarget.handle.isNull() && time > tagGunDelay) {
                                 if (!playerIsLocal(gunTarget)) {
                                     tagGunDelay = time + 0.5;
@@ -2360,6 +2365,18 @@ Il2Cpp.perform(() => {
                     }
                 },
                 toolTip: "Spazzes your rig out."
+            }),
+            new ButtonInfo({
+                buttonText: "Head Spaz",
+                method: () => spazParts(["head"], true),
+                disableMethod: () => spazParts(["head"], false),
+                toolTip: "Spazzes your head out."
+            }),
+            new ButtonInfo({
+                buttonText: "Hand Spaz",
+                method: () => spazParts(["leftHand", "rightHand"], true),
+                disableMethod: () => spazParts(["leftHand", "rightHand"], false),
+                toolTip: "Spazzes your hands out."
             }),
             new ButtonInfo({
                 buttonText: "Spin Head X",
@@ -2595,7 +2612,7 @@ Il2Cpp.perform(() => {
                         const ray = gunData.ray;
 
                         if (rightTrigger) {
-                            const gunTarget = getComponentInParent(ray.method("get_collider").invoke(), VRRig);
+                            const gunTarget = ray ? getComponentInParent(ray.method("get_collider").invoke(), VRRig) : null;
                             if (gunTarget && !gunTarget.handle.isNull() && time > lagGunDelay) {
                                 if (!playerIsLocal(gunTarget)) {
                                     lagGunDelay = time + 2;
@@ -2900,6 +2917,13 @@ Il2Cpp.perform(() => {
         }
     }
 
+    function spazParts(parts: string[], on: boolean) {
+        for (const part of parts) {
+            const offset = (LocalRig.field(part).value as any).field("trackingRotationOffset").value;
+            for (const axis of ["x", "y", "z"]) offset.field(axis).value = on ? Math.random() * 360 : 0;
+        }
+    }
+
     function openSoundsFolder() {
         const folder = soundsPath();
         try {
@@ -2909,14 +2933,10 @@ Il2Cpp.perform(() => {
             Il2Cpp.domain.assembly("UnityEngine.IMGUIModule").image.class("UnityEngine.GUIUtility")
                 .method("set_systemCopyBuffer").invoke(Il2Cpp.string(folder));
         } catch (e) { console.log("[sound] couldn't copy path: " + e); }
-        try {
-            // Ask Android's file browser to show the folder. Not every headset allows this.
-            const relative = folder.replace(/^\/(storage\/emulated\/0|sdcard)\//, "");
-            const uri = "content://com.android.externalstorage.documents/document/" + encodeURIComponent("primary:" + relative);
-            UnityEngineCore.class("UnityEngine.Application").method("OpenURL").invoke(Il2Cpp.string(uri));
-        } catch (e) { console.log("[sound] couldn't open folder: " + e); }
+        let opened = false;
+        try { opened = openFileApp(); } catch (e) { console.log("[sound] couldn't open file app: " + e); }
         console.log("[sound] folder: " + folder);
-        sendNotification("If no file window opens, go to: " + folder);
+        sendNotification((opened ? "Path copied, go to: " : "Open CX File Explorer and go to: ") + folder, true, 15);
     }
 
     // Songs load a few milliseconds per frame, so the game keeps running meanwhile
@@ -2938,7 +2958,10 @@ Il2Cpp.perform(() => {
                         sendNotification(playerInfoMessage + " | No voice chat", true, 15);
                         return;
                     }
+                    console.log("[player-info] speech ready: " + sound.seconds.toFixed(1) + "s");
                     startClip(sound.clip, sound.seconds, false);
+                    console.log("[player-info] speech sent: recorder " + (soundRecorder ? "switched to clip" : "NOT switched"));
+                    if (!soundRecorder) sendNotification(playerInfoMessage + " | Voice not sent (recorder busy)", true, 15);
                 } catch (e) {
                     console.log("[player-info] speech failed: " + e);
                     sendNotification(playerInfoMessage + " | Voice failed: " + e, true, 15);
@@ -2991,8 +3014,24 @@ Il2Cpp.perform(() => {
             if ((i & 4095) == 0 && Date.now() >= sliceEnd) yield;
         }
 
-        if (softSounds) yield* limitLoudness(samples);
-        return makeClip(samples, channels, rate);
+        // The voice recorder works at 44100 Hz like the other sounds, so speech from the
+        // 22050 Hz engine is stretched to match rather than relying on the game to convert it.
+        let final = samples, finalRate = rate;
+        if (rate != 44100 && rate > 0) {
+            const outFrames = Math.floor((count / channels) * 44100 / rate);
+            final = new Float32Array(outFrames * channels);
+            for (let f = 0; f < outFrames; f++) {
+                const at = f * rate / 44100;
+                const i0 = Math.floor(at), i1 = Math.min(i0 + 1, count / channels - 1), mix = at - i0;
+                for (let ch = 0; ch < channels; ch++)
+                    final[f * channels + ch] = samples[i0 * channels + ch] * (1 - mix) + samples[i1 * channels + ch] * mix;
+                if ((f & 4095) == 0 && Date.now() >= sliceEnd) yield;
+            }
+            finalRate = 44100;
+        }
+
+        if (softSounds) yield* limitLoudness(final);
+        return makeClip(final, channels, finalRate);
     }
 
     function makeClip(samples: Float32Array, channels: number, rate: number): { clip: any, seconds: number } {
@@ -3336,14 +3375,11 @@ Il2Cpp.perform(() => {
                 recorder.method("set_SourceType").invoke(enumType.field("Microphone").value);
             }
         } catch (e) { console.log("[sound] source restore failed: " + e); }
-        try {
-            restartVoiceRecorder(recorder);
-            const isRecording = recorder.tryMethod("get_IsRecording");
-            if (isRecording && !isRecording.invoke()) console.log("[sound] recorder restarted but Photon Voice still reports IsRecording=false; check Quest microphone permission/device input");
-        } catch (e) { console.log("[sound] microphone restart failed: " + e); }
+        // One restart only, a moment later: each restart makes a new voice stream, and
+        // several in a row can leave others deaf to you while your mic still looks active.
         logMic("after stop", recorder);
         micRetryRecorder = recorder;
-        micRetryAt = Date.now() + 500;
+        micRetryAt = Date.now() + 300;
     }
 
     function startClip(clip: any, seconds: number, loopOverride?: boolean) {
@@ -4658,6 +4694,7 @@ Il2Cpp.perform(() => {
         // Hand the rig back to the game.
         try { LocalRig.method("set_enabled").invoke(true); } catch (_) { }
         ragdoll = null;
+        holds.clear();
     }
 
     // Input/state only. The actual pose is applied after the game's own LateUpdate.
@@ -4731,6 +4768,38 @@ Il2Cpp.perform(() => {
         if (length < radius) point.p = vAdd(near, length > 0.01 ? vUnit(away) : fallback, radius);
     }
 
+    // Other players grab the ragdoll by gripping with a hand close to it, and throw it by letting go.
+    const holds = new globalThis.Map<string, { rig: any, hand: string, grip: string, point: Point }>();
+
+    function updateHolds() {
+        for (const rig of getRigs()) {
+            try {
+                if (rig.handle.equals(LocalRig.handle)) continue;
+                for (const [hand, grip] of [["leftHand", "leftMiddle"], ["rightHand", "rightMiddle"]]) {
+                    const key = rig.handle.toString() + hand;
+                    const held = holds.get(key);
+                    if ((rig.field(grip).value as any).field("calcT").value < 0.5) { holds.delete(key); continue; }
+                    if (held) continue;
+                    const at = xyz((rig.field(hand).value as any).field("rigTarget").value.method("get_position").invoke());
+                    let best: Point = null, bestDistance = 0.4;
+                    for (const point of globalThis.Object.values(ragdoll) as Point[]) {
+                        const d = vLen(vSub(point.p, at));
+                        if (d < bestDistance) { best = point; bestDistance = d; }
+                    }
+                    if (best) holds.set(key, { rig, hand, grip, point: best });
+                }
+            } catch (e) { logOnce("[ragdoll] grab check: " + e); }
+        }
+    }
+
+    // Moves every held point to the hand holding it.
+    function applyHolds() {
+        holds.forEach((held, key) => {
+            try { held.point.p = xyz((held.rig.field(held.hand).value as any).field("rigTarget").value.method("get_position").invoke()); }
+            catch (_) { holds.delete(key); }
+        });
+    }
+
     function stepRagdoll(dt: number) {
         const { left, right, hips, head, leftHand, rightHand } = ragdoll;
         const points = [left, right, hips, head, leftHand, rightHand];
@@ -4739,6 +4808,7 @@ Il2Cpp.perform(() => {
             point.p = vAdd(point.safe, point.v, dt);
         }
         for (let pass = 0; pass < 5; pass++) {
+            applyHolds();
             joint(left, right, 0.4, 0.4);
             joint(left, hips, 0.494, 0.494);
             joint(right, hips, 0.494, 0.494);
@@ -4757,8 +4827,16 @@ Il2Cpp.perform(() => {
             }
             keepOut(leftHand, rightHand.p, rightHand.p, 0.14, side.map(n => -n));
         }
+        applyHolds();
+        const carried: Point[] = [];
+        holds.forEach(held => carried.push(held.point));
         for (const point of points) {
             let velocity = vSub(point.p, point.safe).map(n => n / dt);
+            if (carried.indexOf(point) >= 0) { // follows the hand; keeps its speed for the throw
+                point.v = vLen(velocity) > 20 ? velocity.map(n => n * 20 / vLen(velocity)) : velocity;
+                point.safe = point.p.slice();
+                continue;
+            }
             const hit = sweepWorld(point.safe, point.p, point.radius);
             if (hit) {
                 const normal = xyz(hit.method("get_normal").invoke());
@@ -4776,6 +4854,7 @@ Il2Cpp.perform(() => {
         if (!ragdoll) return;
         const total = Math.min(0.05, Math.max(0, deltaTime));
         if (total <= 0) return;
+        updateHolds();
         stepRagdoll(total);
 
         const { left, right, hips, head, leftHand, rightHand } = ragdoll;
@@ -5073,33 +5152,36 @@ Il2Cpp.perform(() => {
         head[1] += 0.15;
         if (!rufusPosition) rufusPosition = xyz(getTransform(LocalRig).method("get_position").invoke());
 
-        // Steady pull toward the target: he glides through, drifts a few metres past and swings back.
+        // Scratchy-style: fly straight at them at a steady speed, brake and stop right on them,
+        // hover a moment, then if they move off, fly in again.
         const away = head.map((v, i) => v - rufusPosition[i]);
         const distance = Math.hypot(away[0], away[1], away[2]) || 0.001;
         const want = away.map(v => v / distance);
-        const along = rufusVelocity.reduce((sum, v, i) => sum + v * want[i], 0);
-        rufusVelocity = rufusVelocity.map((v, i) => {
-            const sideways = v - want[i] * along; // bleed this off so he doesn't orbit
-            return v + want[i] * 9 * dt - sideways * Math.min(1, 2.5 * dt);
-        });
-        const speed = Math.hypot(rufusVelocity[0], rufusVelocity[1], rufusVelocity[2]);
-        const top = distance > 15 ? 12 : 8;
-        if (speed > top) {
-            const eased = Math.max(top, speed - 9 * dt);
-            rufusVelocity = rufusVelocity.map(v => v * eased / speed);
+        const stopAt = 0.7;
+        let speed = Math.hypot(rufusVelocity[0], rufusVelocity[1], rufusVelocity[2]);
+        const cruise = distance > 15 ? 14 : 9;
+        if (distance > stopAt + 0.15) {
+            // brake so the stop lands on the target instead of past it: v^2 = 2 * a * d
+            const brake = 18;
+            const safe = Math.sqrt(2 * brake * Math.max(0, distance - stopAt));
+            const goal = Math.min(cruise, safe);
+            speed += Math.max(-brake * dt, Math.min(14 * dt, goal - speed));
+        } else {
+            speed = Math.max(0, speed - 30 * dt); // arrived: stay put
         }
+        rufusVelocity = want.map(v => v * speed);
         rufusPosition = rufusPosition.map((v, i) => v + rufusVelocity[i] * dt);
+        const arrived = distance <= stopAt + 0.15 && speed < 0.5;
 
         // Turn smoothly to face them
         const targetYaw = Math.atan2(away[0], away[2]) * 180 / Math.PI;
         if (rufusYaw === null) rufusYaw = targetYaw;
-        rufusYaw += ((targetYaw - rufusYaw) % 360 + 540) % 360 - 180 > 0
-            ? Math.min(240 * dt, ((targetYaw - rufusYaw) % 360 + 540) % 360 - 180)
-            : Math.max(-240 * dt, ((targetYaw - rufusYaw) % 360 + 540) % 360 - 180);
-        const radians = rufusYaw * Math.PI / 180;
-        const forwardSpeed = rufusVelocity[0] * Math.sin(radians) + rufusVelocity[2] * Math.cos(radians);
-        const pitch = Math.max(-30, Math.min(30, forwardSpeed * 4));
-        const arm = (side: number) => around(rufusPosition, rufusYaw, side * 0.85, -0.05, 0);
+        const turn = ((targetYaw - rufusYaw) % 360 + 540) % 360 - 180;
+        rufusYaw += Math.max(-300 * dt, Math.min(300 * dt, turn));
+        const pitch = arrived ? 0 : Math.max(0, Math.min(35, speed * 3));
+        // T-pose in flight; while parked, the arms swing a little like Scratchy's
+        const sway = arrived ? Math.sin(time * 6) * 0.15 : 0;
+        const arm = (side: number) => around(rufusPosition, rufusYaw, side * 0.85, -0.05 + sway * side, 0);
         poseRig(rufusPosition, pitch, rufusYaw, 0, arm(-1), arm(1), [0, rufusYaw, 0]);
     }
 
@@ -5163,6 +5245,7 @@ Il2Cpp.perform(() => {
     let emote: string = null;
     let emoteStart = 0;
     let emoteYaw = 0;
+    let emoteSpot: number[] = null;
 
     function startEmote(name: string) {
         stopRagdoll();
@@ -5170,6 +5253,7 @@ Il2Cpp.perform(() => {
         emote = name;
         emoteStart = time;
         emoteYaw = (getTransform(headCollider).method("get_eulerAngles").invoke() as any).field("y").value;
+        emoteSpot = xyz(getTransform(LocalRig).method("get_position").invoke());
     }
 
     function stopEmote() {
@@ -5178,14 +5262,12 @@ Il2Cpp.perform(() => {
         LocalRig.method("set_enabled").invoke(true);
     }
 
-    // The rig hangs a little above you while it dances
+    // The rig stays on the spot where the emote started, so you can walk off and watch
     function updateEmote() {
         if (!emote) return;
         const pose = emotes[emote](time - emoteStart);
-        const above = xyz(getTransform(headCollider).method("get_position").invoke());
-        above[1] += 1.1;
         const yaw = emoteYaw + (pose.spin || 0);
-        const body = around(above, emoteYaw, pose.x || 0, pose.y || 0, 0);
+        const body = around(emoteSpot, emoteYaw, pose.x || 0, pose.y || 0, 0);
         const head = pose.head || [0, 0, 0];
         const pitch = pose.pitch || 0;
         poseRig(body, pitch, yaw, pose.roll || 0,

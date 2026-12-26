@@ -4036,7 +4036,7 @@ breathw 150 150 200 200 400 400
 
 ;
 (() => {
-  const version = "1.5.8";
+  const version = "1.5.9";
   let boardMaterial = null;
   let buttonClickDelay = 0;
   let menu = null;
@@ -4094,7 +4094,7 @@ breathw 150 150 200 200 400 400
   let textColor = [1, 0.7450981, 0.4901961, 1];
   let buttonColor = [0.666, 0.333, 0, 1];
   let buttonPressedColor = [0.333, 0.15, 0, 1];
-  let menuName = "<b>BoxyMenu</b> V1.5.8";
+  let menuName = "<b>BoxyMenu</b> V1.5.9";
   let themeIndex = 0;
   let buttonIndex = 0;
   let favoriteColor = 2;
@@ -4585,8 +4585,10 @@ breathw 150 150 200 200 400 400
       let EndPosition;
       if (gunLocked) {
         EndPosition = getTransform(lockTarget).method("get_position").invoke();
-      } else {
+      } else if (finalRay) {
         EndPosition = finalRay.method("get_point").invoke();
+      } else {
+        EndPosition = Vector3.method("op_Addition").invoke(StartPosition, Vector3.method("op_Multiply").invoke(Direction, 512));
       }
       if (Vector3.method("op_Equality").invoke(EndPosition, zeroVector)) {
         const farDirection = Vector3.method("op_Multiply").invoke(Direction, 512);
@@ -5814,8 +5816,9 @@ breathw 150 150 200 200 400 400
           method: () => {
             const triggerPressed = rightGrab && rightTrigger && !playerInfoGunPreviousTrigger;
             playerInfoGunPreviousTrigger = rightGrab && rightTrigger;
-            if (!rightGrab || !triggerPressed || time <= playerInfoGunDelay) return;
+            if (!rightGrab) return;
             const gunData = renderGun();
+            if (!triggerPressed || time <= playerInfoGunDelay) return;
             const ray = gunData.ray;
             if (!ray) return;
             const collider = ray.method("get_collider").invoke();
@@ -5859,8 +5862,9 @@ breathw 150 150 200 200 400 400
           method: () => {
             const triggerPressed = rightGrab && rightTrigger && !idCopyGunPreviousTrigger;
             idCopyGunPreviousTrigger = rightGrab && rightTrigger;
-            if (!rightGrab || !triggerPressed || time <= idCopyGunDelay) return;
+            if (!rightGrab) return;
             const gunData = renderGun();
+            if (!triggerPressed || time <= idCopyGunDelay) return;
             const ray = gunData.ray;
             if (!ray) return;
             const collider = ray.method("get_collider").invoke();
@@ -5899,7 +5903,7 @@ breathw 150 150 200 200 400 400
               const gunData = renderGun();
               const ray = gunData.ray;
               if (rightTrigger) {
-                const gunTarget = getComponentInParent(ray.method("get_collider").invoke(), VRRig);
+                const gunTarget = ray ? getComponentInParent(ray.method("get_collider").invoke(), VRRig) : null;
                 if (gunTarget && !gunTarget.handle.isNull() && time > idGunDelay) {
                   if (!playerIsLocal(gunTarget)) {
                     idGunDelay = time + 0.5;
@@ -5990,7 +5994,7 @@ breathw 150 150 200 200 400 400
               const gunData = renderGun();
               const ray = gunData.ray;
               if (rightTrigger) {
-                const gunTarget = getComponentInParent(ray.method("get_collider").invoke(), VRRig);
+                const gunTarget = ray ? getComponentInParent(ray.method("get_collider").invoke(), VRRig) : null;
                 if (gunTarget && !gunTarget.handle.isNull() && time > tagGunDelay) {
                   if (!playerIsLocal(gunTarget)) {
                     tagGunDelay = time + 0.5;
@@ -6182,6 +6186,18 @@ breathw 150 150 200 200 400 400
             }
           },
           toolTip: "Spazzes your rig out."
+        }),
+        new ButtonInfo({
+          buttonText: "Head Spaz",
+          method: () => spazParts(["head"], true),
+          disableMethod: () => spazParts(["head"], false),
+          toolTip: "Spazzes your head out."
+        }),
+        new ButtonInfo({
+          buttonText: "Hand Spaz",
+          method: () => spazParts(["leftHand", "rightHand"], true),
+          disableMethod: () => spazParts(["leftHand", "rightHand"], false),
+          toolTip: "Spazzes your hands out."
         }),
         new ButtonInfo({
           buttonText: "Spin Head X",
@@ -6423,7 +6439,7 @@ breathw 150 150 200 200 400 400
               const gunData = renderGun();
               const ray = gunData.ray;
               if (rightTrigger) {
-                const gunTarget = getComponentInParent(ray.method("get_collider").invoke(), VRRig);
+                const gunTarget = ray ? getComponentInParent(ray.method("get_collider").invoke(), VRRig) : null;
                 if (gunTarget && !gunTarget.handle.isNull() && time > lagGunDelay) {
                   if (!playerIsLocal(gunTarget)) {
                     lagGunDelay = time + 2;
@@ -6754,6 +6770,12 @@ breathw 150 150 200 200 400 400
         sendNotification("Sounds failed: " + e);
       }
     }
+    function spazParts(parts, on) {
+      for (const part of parts) {
+        const offset = LocalRig.field(part).value.field("trackingRotationOffset").value;
+        for (const axis of ["x", "y", "z"]) offset.field(axis).value = on ? Math.random() * 360 : 0;
+      }
+    }
     function openSoundsFolder() {
       const folder = soundsPath();
       try {
@@ -6766,15 +6788,14 @@ breathw 150 150 200 200 400 400
       } catch (e) {
         console.log("[sound] couldn't copy path: " + e);
       }
+      let opened = false;
       try {
-        const relative = folder.replace(/^\/(storage\/emulated\/0|sdcard)\//, "");
-        const uri = "content://com.android.externalstorage.documents/document/" + encodeURIComponent("primary:" + relative);
-        UnityEngineCore.class("UnityEngine.Application").method("OpenURL").invoke(Il2Cpp.string(uri));
+        opened = openFileApp();
       } catch (e) {
-        console.log("[sound] couldn't open folder: " + e);
+        console.log("[sound] couldn't open file app: " + e);
       }
       console.log("[sound] folder: " + folder);
-      sendNotification("If no file window opens, go to: " + folder);
+      sendNotification((opened ? "Path copied, go to: " : "Open CX File Explorer and go to: ") + folder, true, 15);
     }
     let loading = null;
     let sliceEnd = 0;
@@ -6793,7 +6814,10 @@ breathw 150 150 200 200 400 400
               sendNotification(playerInfoMessage + " | No voice chat", true, 15);
               return;
             }
+            console.log("[player-info] speech ready: " + sound.seconds.toFixed(1) + "s");
             startClip(sound.clip, sound.seconds, false);
+            console.log("[player-info] speech sent: recorder " + (soundRecorder ? "switched to clip" : "NOT switched"));
+            if (!soundRecorder) sendNotification(playerInfoMessage + " | Voice not sent (recorder busy)", true, 15);
           } catch (e) {
             console.log("[player-info] speech failed: " + e);
             sendNotification(playerInfoMessage + " | Voice failed: " + e, true, 15);
@@ -6839,8 +6863,21 @@ breathw 150 150 200 200 400 400
         samples[i] = view.getInt16(start + i * 2, true) / 32768;
         if ((i & 4095) == 0 && Date.now() >= sliceEnd) yield;
       }
-      if (softSounds) yield* limitLoudness(samples);
-      return makeClip(samples, channels, rate);
+      let final = samples, finalRate = rate;
+      if (rate != 44100 && rate > 0) {
+        const outFrames = Math.floor(count / channels * 44100 / rate);
+        final = new Float32Array(outFrames * channels);
+        for (let f = 0; f < outFrames; f++) {
+          const at = f * rate / 44100;
+          const i0 = Math.floor(at), i1 = Math.min(i0 + 1, count / channels - 1), mix = at - i0;
+          for (let ch = 0; ch < channels; ch++)
+            final[f * channels + ch] = samples[i0 * channels + ch] * (1 - mix) + samples[i1 * channels + ch] * mix;
+          if ((f & 4095) == 0 && Date.now() >= sliceEnd) yield;
+        }
+        finalRate = 44100;
+      }
+      if (softSounds) yield* limitLoudness(final);
+      return makeClip(final, channels, finalRate);
     }
     function makeClip(samples, channels, rate) {
       const data = Il2Cpp.array(Il2Cpp.corlib.class("System.Single"), samples.length);
@@ -7188,16 +7225,9 @@ breathw 150 150 200 200 400 400
       } catch (e) {
         console.log("[sound] source restore failed: " + e);
       }
-      try {
-        restartVoiceRecorder(recorder);
-        const isRecording = recorder.tryMethod("get_IsRecording");
-        if (isRecording && !isRecording.invoke()) console.log("[sound] recorder restarted but Photon Voice still reports IsRecording=false; check Quest microphone permission/device input");
-      } catch (e) {
-        console.log("[sound] microphone restart failed: " + e);
-      }
       logMic("after stop", recorder);
       micRetryRecorder = recorder;
-      micRetryAt = Date.now() + 500;
+      micRetryAt = Date.now() + 300;
     }
     function startClip(clip, seconds, loopOverride) {
       stopSound();
@@ -8558,6 +8588,7 @@ breathw 150 150 200 200 400 400
       } catch (_) {
       }
       ragdoll = null;
+      holds.clear();
     }
     function updateRagdoll() {
       if (!ragdoll && deltaTime > 0) {
@@ -8620,6 +8651,44 @@ breathw 150 150 200 200 400 400
       const length = vLen(away);
       if (length < radius) point.p = vAdd(near, length > 0.01 ? vUnit(away) : fallback, radius);
     }
+    const holds = new globalThis.Map();
+    function updateHolds() {
+      for (const rig of getRigs()) {
+        try {
+          if (rig.handle.equals(LocalRig.handle)) continue;
+          for (const [hand, grip] of [["leftHand", "leftMiddle"], ["rightHand", "rightMiddle"]]) {
+            const key = rig.handle.toString() + hand;
+            const held = holds.get(key);
+            if (rig.field(grip).value.field("calcT").value < 0.5) {
+              holds.delete(key);
+              continue;
+            }
+            if (held) continue;
+            const at = xyz(rig.field(hand).value.field("rigTarget").value.method("get_position").invoke());
+            let best = null, bestDistance = 0.4;
+            for (const point of globalThis.Object.values(ragdoll)) {
+              const d = vLen(vSub(point.p, at));
+              if (d < bestDistance) {
+                best = point;
+                bestDistance = d;
+              }
+            }
+            if (best) holds.set(key, { rig, hand, grip, point: best });
+          }
+        } catch (e) {
+          logOnce("[ragdoll] grab check: " + e);
+        }
+      }
+    }
+    function applyHolds() {
+      holds.forEach((held, key) => {
+        try {
+          held.point.p = xyz(held.rig.field(held.hand).value.field("rigTarget").value.method("get_position").invoke());
+        } catch (_) {
+          holds.delete(key);
+        }
+      });
+    }
     function stepRagdoll(dt) {
       const { left, right, hips, head, leftHand, rightHand } = ragdoll;
       const points = [left, right, hips, head, leftHand, rightHand];
@@ -8628,6 +8697,7 @@ breathw 150 150 200 200 400 400
         point.p = vAdd(point.safe, point.v, dt);
       }
       for (let pass = 0; pass < 5; pass++) {
+        applyHolds();
         joint(left, right, 0.4, 0.4);
         joint(left, hips, 0.494, 0.494);
         joint(right, hips, 0.494, 0.494);
@@ -8645,8 +8715,16 @@ breathw 150 150 200 200 400 400
         }
         keepOut(leftHand, rightHand.p, rightHand.p, 0.14, side.map((n) => -n));
       }
+      applyHolds();
+      const carried = [];
+      holds.forEach((held) => carried.push(held.point));
       for (const point of points) {
         let velocity = vSub(point.p, point.safe).map((n) => n / dt);
+        if (carried.indexOf(point) >= 0) {
+          point.v = vLen(velocity) > 20 ? velocity.map((n) => n * 20 / vLen(velocity)) : velocity;
+          point.safe = point.p.slice();
+          continue;
+        }
         const hit = sweepWorld(point.safe, point.p, point.radius);
         if (hit) {
           const normal = xyz(hit.method("get_normal").invoke());
@@ -8663,6 +8741,7 @@ breathw 150 150 200 200 400 400
       if (!ragdoll) return;
       const total = Math.min(0.05, Math.max(0, deltaTime));
       if (total <= 0) return;
+      updateHolds();
       stepRagdoll(total);
       const { left, right, hips, head, leftHand, rightHand } = ragdoll;
       const chest = vAdd(left.p, vSub(right.p, left.p), 0.5);
@@ -8939,25 +9018,27 @@ breathw 150 150 200 200 400 400
       const away = head.map((v, i) => v - rufusPosition[i]);
       const distance = Math.hypot(away[0], away[1], away[2]) || 1e-3;
       const want = away.map((v) => v / distance);
-      const along = rufusVelocity.reduce((sum, v, i) => sum + v * want[i], 0);
-      rufusVelocity = rufusVelocity.map((v, i) => {
-        const sideways = v - want[i] * along;
-        return v + want[i] * 9 * dt - sideways * Math.min(1, 2.5 * dt);
-      });
-      const speed = Math.hypot(rufusVelocity[0], rufusVelocity[1], rufusVelocity[2]);
-      const top = distance > 15 ? 12 : 8;
-      if (speed > top) {
-        const eased = Math.max(top, speed - 9 * dt);
-        rufusVelocity = rufusVelocity.map((v) => v * eased / speed);
+      const stopAt = 0.7;
+      let speed = Math.hypot(rufusVelocity[0], rufusVelocity[1], rufusVelocity[2]);
+      const cruise = distance > 15 ? 14 : 9;
+      if (distance > stopAt + 0.15) {
+        const brake = 18;
+        const safe = Math.sqrt(2 * brake * Math.max(0, distance - stopAt));
+        const goal = Math.min(cruise, safe);
+        speed += Math.max(-brake * dt, Math.min(14 * dt, goal - speed));
+      } else {
+        speed = Math.max(0, speed - 30 * dt);
       }
+      rufusVelocity = want.map((v) => v * speed);
       rufusPosition = rufusPosition.map((v, i) => v + rufusVelocity[i] * dt);
+      const arrived = distance <= stopAt + 0.15 && speed < 0.5;
       const targetYaw = Math.atan2(away[0], away[2]) * 180 / Math.PI;
       if (rufusYaw === null) rufusYaw = targetYaw;
-      rufusYaw += ((targetYaw - rufusYaw) % 360 + 540) % 360 - 180 > 0 ? Math.min(240 * dt, ((targetYaw - rufusYaw) % 360 + 540) % 360 - 180) : Math.max(-240 * dt, ((targetYaw - rufusYaw) % 360 + 540) % 360 - 180);
-      const radians = rufusYaw * Math.PI / 180;
-      const forwardSpeed = rufusVelocity[0] * Math.sin(radians) + rufusVelocity[2] * Math.cos(radians);
-      const pitch = Math.max(-30, Math.min(30, forwardSpeed * 4));
-      const arm = (side) => around(rufusPosition, rufusYaw, side * 0.85, -0.05, 0);
+      const turn = ((targetYaw - rufusYaw) % 360 + 540) % 360 - 180;
+      rufusYaw += Math.max(-300 * dt, Math.min(300 * dt, turn));
+      const pitch = arrived ? 0 : Math.max(0, Math.min(35, speed * 3));
+      const sway = arrived ? Math.sin(time * 6) * 0.15 : 0;
+      const arm = (side) => around(rufusPosition, rufusYaw, side * 0.85, -0.05 + sway * side, 0);
       poseRig(rufusPosition, pitch, rufusYaw, 0, arm(-1), arm(1), [0, rufusYaw, 0]);
     }
     const sin = Math.sin, abs = Math.abs;
@@ -9030,12 +9111,14 @@ breathw 150 150 200 200 400 400
     let emote = null;
     let emoteStart = 0;
     let emoteYaw = 0;
+    let emoteSpot = null;
     function startEmote(name) {
       stopRagdoll();
       stopChase();
       emote = name;
       emoteStart = time;
       emoteYaw = getTransform(headCollider).method("get_eulerAngles").invoke().field("y").value;
+      emoteSpot = xyz(getTransform(LocalRig).method("get_position").invoke());
     }
     function stopEmote() {
       if (!emote) return;
@@ -9045,10 +9128,8 @@ breathw 150 150 200 200 400 400
     function updateEmote() {
       if (!emote) return;
       const pose = emotes[emote](time - emoteStart);
-      const above = xyz(getTransform(headCollider).method("get_position").invoke());
-      above[1] += 1.1;
       const yaw = emoteYaw + (pose.spin || 0);
-      const body = around(above, emoteYaw, pose.x || 0, pose.y || 0, 0);
+      const body = around(emoteSpot, emoteYaw, pose.x || 0, pose.y || 0, 0);
       const head = pose.head || [0, 0, 0];
       const pitch = pose.pitch || 0;
       poseRig(
