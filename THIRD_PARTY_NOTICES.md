@@ -80,3 +80,9 @@ OTHER DEALINGS IN THE SOFTWARE.
 Offline speech for Player Info Gun, bundled from the `mespeak` 2.0.2 npm package.
 Source: <https://github.com/mikolalysenko/mespeak>, <https://www.masswerk.at/mespeak/>,
 eSpeak: <https://espeak.sourceforge.net/>.
+
+## Seralyth Menu
+
+Some Safety mods in `gtag.ts` are adapted from `Mods/Safety.cs` in Seralyth Menu
+(https://github.com/Seralyth/Seralyth-Menu), Copyright (C) 2026 Seralyth Software,
+licensed GPL-3.0-or-later. See `LICENSE`.

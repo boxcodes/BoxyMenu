@@ -4036,7 +4036,7 @@ breathw 150 150 200 200 400 400
 
 ;
 (() => {
-  const version = "1.6.3";
+  const version = "1.6.5";
   let boardMaterial = null;
   let buttonClickDelay = 0;
   let menu = null;
@@ -4094,7 +4094,7 @@ breathw 150 150 200 200 400 400
   let textColor = [1, 1, 1, 1];
   let buttonColor = [0.02, 0.02, 0.02, 1];
   let buttonPressedColor = [0.28, 0.28, 0.28, 1];
-  let menuName = "<b>BoxyMenu</b> V1.6.3";
+  let menuName = "<b>BoxyMenu</b> V1.6.5";
   let themeIndex = 0;
   let buttonIndex = 0;
   let favoriteColor = 2;
@@ -4318,6 +4318,65 @@ breathw 150 150 200 200 400 400
       method.invoke(Il2Cpp.string("RPC_InitializeNoobMaterial"), 0, objectArray);
     }
     let rgbDelay = 0;
+    function noFinger() {
+      for (const side of ["left", "right"]) {
+        for (const name of ["GripFloat", "IndexFloat"])
+          ControllerInputPoller.field(side + "Controller" + name).value = 0;
+        for (const name of ["PrimaryButton", "SecondaryButton", "PrimaryButtonTouch", "SecondaryButtonTouch"])
+          ControllerInputPoller.field(side + "Controller" + name).value = false;
+      }
+    }
+    const overlayWanted = { oculus: false, report: false };
+    function setOverlay(source, on) {
+      overlayWanted[source] = on;
+      const value = overlayWanted.oculus || overlayWanted.report;
+      const field = GTPlayer.tryField("inOverlay");
+      if (field) field.value = value;
+      else GTPlayer.tryMethod("set_inOverlay")?.invoke(value);
+    }
+    function fakeMenu(source, fingers, overlay) {
+      if (fingers) noFinger();
+      setOverlay(source, overlay);
+    }
+    function fakeBrokenController() {
+      restoreHands();
+      const hand = leftPrimary ? leftHandTransform : rightHandTransform;
+      const held = hand.method("get_position").invoke();
+      const below = xyz(getTransform(headCollider).method("get_position").invoke());
+      below[1] -= 0.5;
+      nudgeHand("left", below);
+      nudgeHand("right", held);
+      for (const name of ["GripFloat", "IndexFloat"]) ControllerInputPoller.field("leftController" + name).value = 0;
+    }
+    let powerOffSpot = null;
+    function fakePowerOff(holding) {
+      const transform = getTransform(rigidbody);
+      if (holding) {
+        if (!powerOffSpot) {
+          powerOffSpot = {
+            position: transform.method("get_position").invoke(),
+            velocity: rigidbody.method("get_linearVelocity").invoke()
+          };
+          LocalRig.method("set_enabled").invoke(false);
+        }
+        transform.method("set_position").invoke(powerOffSpot.position);
+        rigidbody.method("set_velocity").invoke(powerOffSpot.velocity);
+      } else if (powerOffSpot) {
+        powerOffSpot = null;
+        LocalRig.method("set_enabled").invoke(true);
+      }
+    }
+    function fakeValveTracking(holding) {
+      if (holding)
+        LocalRig.field("head").value.field("rigTarget").value.method("set_rotation").invoke(identityQuaternion);
+    }
+    function changeIdentity() {
+      let name = "gorilla";
+      for (let i = 0; i < 4; i++) name += Math.floor(Math.random() * 10);
+      setPlayerName(name);
+      setPlayerColor([Math.random(), Math.random(), Math.random()]);
+      sendNotification("You are now " + name);
+    }
     function getTransform(obj) {
       return obj.method("get_transform").invoke();
     }
@@ -6895,6 +6954,46 @@ breathw 150 150 200 200 400 400
           },
           isTogglable: false,
           toolTip: "Returns you back to the main category."
+        }),
+        new ButtonInfo({
+          buttonText: "No Finger",
+          method: () => noFinger(),
+          toolTip: "Your fingers stay open for everyone."
+        }),
+        new ButtonInfo({
+          buttonText: "Fake Oculus Menu",
+          method: () => fakeMenu("oculus", leftPrimary, leftPrimary),
+          disableMethod: () => setOverlay("oculus", false),
+          toolTip: "Hold X to look like you opened the Quest menu."
+        }),
+        new ButtonInfo({
+          buttonText: "Fake Report Menu",
+          method: () => fakeMenu("report", leftSecondary, leftPrimary),
+          disableMethod: () => setOverlay("report", false),
+          toolTip: "Hold Y to drop your fingers, X to act like a menu is open."
+        }),
+        new ButtonInfo({
+          buttonText: "Fake Broken Controller",
+          method: () => fakeBrokenController(),
+          disableMethod: () => restoreHands(),
+          toolTip: "Your left hand hangs under your head. Hold X to move your right hand's spot to it."
+        }),
+        new ButtonInfo({
+          buttonText: "Fake Power Off",
+          method: () => fakePowerOff(leftTrigger),
+          disableMethod: () => fakePowerOff(false),
+          toolTip: "Hold left trigger to freeze as if your headset died."
+        }),
+        new ButtonInfo({
+          buttonText: "Fake Valve Tracking",
+          method: () => fakeValveTracking(rightTrigger),
+          toolTip: "Hold right trigger to snap your head straight."
+        }),
+        new ButtonInfo({
+          buttonText: "Change Identity",
+          method: () => changeIdentity(),
+          isTogglable: false,
+          toolTip: "Gives you a random name and colour."
         }),
         new ButtonInfo({
           buttonText: "Anti Moderator",
@@ -10145,15 +10244,8 @@ breathw 150 150 200 200 400 400
           try {
             button.method();
           } catch (error) {
-            console.error(`Error executing method for button '${button.buttonText || "unnamed"}':`, error);
-            console.error("Error stack:", error.stack);
-            console.error("Button object:", button);
-            if (error.stack) {
-              const stackLines = error.stack.split("\n");
-              if (stackLines.length > 1) {
-                console.error("Error occurred at:", stackLines[1].trim());
-              }
-            }
+            logOnce(`[${button.buttonText}] ${error}
+${error.stack ?? ""}`);
           }
         }
       });
