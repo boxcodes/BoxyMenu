@@ -4036,7 +4036,7 @@ breathw 150 150 200 200 400 400
 
 ;
 (() => {
-  const version = "1.6.0";
+  const version = "1.6.3";
   let boardMaterial = null;
   let buttonClickDelay = 0;
   let menu = null;
@@ -4094,7 +4094,7 @@ breathw 150 150 200 200 400 400
   let textColor = [1, 1, 1, 1];
   let buttonColor = [0.02, 0.02, 0.02, 1];
   let buttonPressedColor = [0.28, 0.28, 0.28, 1];
-  let menuName = "<b>BoxyMenu</b> V1.6.0";
+  let menuName = "<b>BoxyMenu</b> V1.6.3";
   let themeIndex = 0;
   let buttonIndex = 0;
   let favoriteColor = 2;
@@ -4118,7 +4118,7 @@ breathw 150 150 200 200 400 400
       "UnityEngine.UIModule": Il2Cpp.domain.assembly("UnityEngine.UIModule").image,
       "UnityEngine.UI": Il2Cpp.domain.assembly("UnityEngine.UI").image,
       "UnityEngine.TextRenderingModule": Il2Cpp.domain.assembly("UnityEngine.TextRenderingModule").image,
-      "PhotonUnityNetworking": Il2Cpp.domain.assembly("PhotonUnityNetworking").image,
+      PhotonUnityNetworking: Il2Cpp.domain.assembly("PhotonUnityNetworking").image,
       "Unity.TextMeshPro": Il2Cpp.domain.assembly("Unity.TextMeshPro").image
     };
     const AssemblyCSharp = images["Assembly-CSharp"];
@@ -4196,18 +4196,52 @@ breathw 150 150 200 200 400 400
     const rightHandTransform = GorillaTagger.field("rightHandTransform").value;
     const headCollider = GorillaTagger.field("headCollider").value;
     const bodyCollider = GorillaTagger.field("bodyCollider").value;
-    const punchLastLeft = [zeroVector, zeroVector, zeroVector, zeroVector, zeroVector, zeroVector, zeroVector, zeroVector, zeroVector, zeroVector];
-    const punchLastRight = [zeroVector, zeroVector, zeroVector, zeroVector, zeroVector, zeroVector, zeroVector, zeroVector, zeroVector, zeroVector];
+    const punchLastLeft = [
+      zeroVector,
+      zeroVector,
+      zeroVector,
+      zeroVector,
+      zeroVector,
+      zeroVector,
+      zeroVector,
+      zeroVector,
+      zeroVector,
+      zeroVector
+    ];
+    const punchLastRight = [
+      zeroVector,
+      zeroVector,
+      zeroVector,
+      zeroVector,
+      zeroVector,
+      zeroVector,
+      zeroVector,
+      zeroVector,
+      zeroVector,
+      zeroVector
+    ];
     let LPrev = Vector3.field("zeroVector").value;
     let RPrev = Vector3.field("zeroVector").value;
     let LVel = Vector3.field("zeroVector").value;
     let RVel = Vector3.field("zeroVector").value;
     let AvgVel = Vector3.field("zeroVector").value;
     let righthand = false;
-    const handHome = [leftHandTransform, rightHandTransform].map((hand) => hand.method("get_localPosition").invoke());
+    const nudged = {};
+    const handsBySide = { left: leftHandTransform, right: rightHandTransform };
     function restoreHands() {
-      leftHandTransform.method("set_localPosition").invoke(handHome[0]);
-      rightHandTransform.method("set_localPosition").invoke(handHome[1]);
+      for (const side of ["left", "right"]) {
+        if (!nudged[side]) continue;
+        const now = xyz(handsBySide[side].method("get_localPosition").invoke());
+        if (now.every((v, i) => Math.abs(v - nudged[side].after[i]) < 1e-5))
+          handsBySide[side].method("set_localPosition").invoke(nudged[side].before);
+        delete nudged[side];
+      }
+    }
+    function nudgeHand(side, position) {
+      const hand = handsBySide[side];
+      const before = hand.method("get_localPosition").invoke();
+      hand.method("set_position").invoke(position);
+      nudged[side] = { before, after: xyz(hand.method("get_localPosition").invoke()) };
     }
     const arial = Resources.method("GetBuiltinResource", 1).inflate(Font).invoke(Il2Cpp.string("Arial.ttf"));
     function Destroy(object) {
@@ -4277,18 +4311,10 @@ breathw 150 150 200 200 400 400
     }
     function sendPlayerColor(color) {
       GorillaTagger.method("UpdateColor").invoke(color[0], color[1], color[2]);
-      const objectArray = Il2Cpp.array(SystemObject, [
-        boxFloat(color[0]),
-        boxFloat(color[1]),
-        boxFloat(color[2])
-      ]);
+      const objectArray = Il2Cpp.array(SystemObject, [boxFloat(color[0]), boxFloat(color[1]), boxFloat(color[2])]);
       const myVRRig = GorillaTagger.method("get_myVRRig").invoke();
       if (myVRRig.isNull()) return;
-      const method = myVRRig.method("SendRPC", 3).overload(
-        "System.String",
-        "Photon.Pun.RpcTarget",
-        "System.Object[]"
-      );
+      const method = myVRRig.method("SendRPC", 3).overload("System.String", "Photon.Pun.RpcTarget", "System.Object[]");
       method.invoke(Il2Cpp.string("RPC_InitializeNoobMaterial"), 0, objectArray);
     }
     let rgbDelay = 0;
@@ -4296,12 +4322,22 @@ breathw 150 150 200 200 400 400
       return obj.method("get_transform").invoke();
     }
     function world2Player(position) {
-      position = Vector3.method("op_Subtraction", 2).invoke(position, getTransform(bodyCollider).method("get_position").invoke());
-      position = Vector3.method("op_Addition", 2).invoke(position, getTransform(GorillaTagger).method("get_position").invoke());
+      position = Vector3.method("op_Subtraction", 2).invoke(
+        position,
+        getTransform(bodyCollider).method("get_position").invoke()
+      );
+      position = Vector3.method("op_Addition", 2).invoke(
+        position,
+        getTransform(GorillaTagger).method("get_position").invoke()
+      );
       return position;
     }
     function teleportPlayer(position) {
-      GTPlayer.method("TeleportTo", 3).invoke(world2Player(position), getTransform(GTPlayer).method("get_rotation").invoke(), false);
+      GTPlayer.method("TeleportTo", 3).invoke(
+        world2Player(position),
+        getTransform(GTPlayer).method("get_rotation").invoke(),
+        false
+      );
     }
     function sendAllOutgoing() {
       MonkeAgentInst.field("rpcErrorMax").value = Number.MAX_SAFE_INTEGER;
@@ -4315,7 +4351,10 @@ breathw 150 150 200 200 400 400
       PhotonNetwork.method("RunViewUpdate").invoke();
     }
     function renderMenuText(canvasObject, text = "", color = [1, 1, 1, 1], pos = zeroVector, size = oneVector) {
-      const title = addComponent(createObject(zeroVector, identityQuaternion, oneVector, 3, [0, 0, 0, 0], getTransform(canvasObject)), Text);
+      const title = addComponent(
+        createObject(zeroVector, identityQuaternion, oneVector, 3, [0, 0, 0, 0], getTransform(canvasObject)),
+        Text
+      );
       Destroy(getComponent(title, Collider));
       title.method("set_text").invoke(Il2Cpp.string(text));
       title.method("set_font").invoke(arial);
@@ -4377,14 +4416,17 @@ breathw 150 150 200 200 400 400
         getIndex("Change Menu Theme").method();
       }
       applyColors();
-      sendNotification(colorParts[part] + ": " + (choice < 0 ? "Theme" : isRainbow(part) ? "Rainbow" : palette[choice][0]));
+      sendNotification(
+        colorParts[part] + ": " + (choice < 0 ? "Theme" : isRainbow(part) ? "Rainbow" : palette[choice][0])
+      );
       reloadMenu();
     }
     function updateRainbowMenu() {
       if (menu == null || frameCount % 3 != 0) return;
-      if (waveOn) waveMaterials.forEach((m, band) => {
-        if (m) m.method("set_color").invoke(waveColor(band));
-      });
+      if (waveOn)
+        waveMaterials.forEach((m, band) => {
+          if (m) m.method("set_color").invoke(waveColor(band));
+        });
       if (!colorChoice.some((_, i) => isRainbow(i))) return;
       const color = rainbowColor();
       rainbowMaterials.forEach((m, i) => {
@@ -4442,8 +4484,7 @@ breathw 150 150 200 200 400 400
       const isOld = currentNotification == NotificationText;
       notifactionResetTime = time + clearTime;
       currentNotification = NotificationText;
-      if (requiresReload && !isOld)
-        reloadMenu();
+      if (requiresReload && !isOld) reloadMenu();
     }
     const menuSize = [0.1, 0.3, 0.3825];
     const waveMaterials = [];
@@ -4457,7 +4498,12 @@ breathw 150 150 200 200 400 400
       Destroy(getComponent(piece, Collider));
       getComponent(piece, Renderer).method("set_sharedMaterial").invoke(material);
     }
-    function roundedBox(material, pos, size, radius, corners = [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+    function roundedBox(material, pos, size, radius, corners = [
+      [1, 1],
+      [1, -1],
+      [-1, 1],
+      [-1, -1]
+    ]) {
       const [x, y, z] = pos, [t, w, h] = size;
       const r = Math.min(radius, w / 2, h / 2);
       if (corners.length == 0) return menuPiece(material, 3, pos, size);
@@ -4510,7 +4556,14 @@ breathw 150 150 200 200 400 400
       }
     }
     function menuButton(name, pos, size, color) {
-      const button = createObject(pos, identityQuaternion, size.map((v, i) => v / menuSize[i]), 3, [0, 0, 0, 0], getTransform(menu));
+      const button = createObject(
+        pos,
+        identityQuaternion,
+        size.map((v, i) => v / menuSize[i]),
+        3,
+        [0, 0, 0, 0],
+        getTransform(menu)
+      );
       button.method("set_name").invoke(Il2Cpp.string("@" + name));
       addComponent(button, GorillaReportButton);
       getComponent(button, BoxCollider).method("set_isTrigger").invoke(true);
@@ -4523,7 +4576,14 @@ breathw 150 150 200 200 400 400
       menu = createObject(zeroVector, identityQuaternion, [0.1, 0.3, 0.3825], 3, [0, 0, 0, 0]);
       Destroy(getComponent(menu, BoxCollider));
       renderBackground();
-      const canvasObject = createObject(zeroVector, identityQuaternion, oneVector, 3, [0, 0, 0, 0], getTransform(menu));
+      const canvasObject = createObject(
+        zeroVector,
+        identityQuaternion,
+        oneVector,
+        3,
+        [0, 0, 0, 0],
+        getTransform(menu)
+      );
       const canvas = addComponent(canvasObject, Canvas);
       Destroy(getComponent(canvasObject, BoxCollider));
       const canvasScaler = addComponent(canvasObject, CanvasScaler);
@@ -4531,9 +4591,14 @@ breathw 150 150 200 200 400 400
       canvas.method("set_renderMode").invoke(2);
       canvasScaler.method("set_dynamicPixelsPerUnit").invoke(400);
       roundedBox(sharedMaterial(buttonColor), [0.104, 0, 0.175], [4e-3, 0.27, 0.028], 0.013);
-      renderMenuText(canvasObject, menuName + `<color=grey>[</color><color=white>${currentPage + 1}</color><color=grey>]</color>`, textColor, [0.112, 0, 0.175], [1, 0.1]);
-      if (time > notifactionResetTime)
-        currentNotification = "";
+      renderMenuText(
+        canvasObject,
+        menuName + `<color=grey>[</color><color=white>${currentPage + 1}</color><color=grey>]</color>`,
+        textColor,
+        [0.112, 0, 0.175],
+        [1, 0.1]
+      );
+      if (time > notifactionResetTime) currentNotification = "";
       renderMenuText(canvasObject, currentNotification, textColor, [0.112, 0, 0.275], [1, 0.1]);
       menuButton("Disconnect", [0.1, 0, 0.225], [9e-3, 0.27, 0.0306], buttonColor);
       renderMenuText(canvasObject, "Disconnect", textColor, [0.112, 0, 0.225], [1, 0.1]);
@@ -4547,8 +4612,7 @@ breathw 150 150 200 200 400 400
       const targetMods = buttons[currentCategory].slice(currentPage * 8).slice(0, 8);
       const favorited = [];
       buttons[11].forEach((buttonData) => {
-        if (buttonData.buttonText != "Exit Favorite Mods")
-          favorited.push(buttonData.buttonText);
+        if (buttonData.buttonText != "Exit Favorite Mods") favorited.push(buttonData.buttonText);
       });
       const favTextColor = [
         Math.max(Math.min(textColor[0] + (favoriteColor == 0 ? 1 : 0.2), 1), 0),
@@ -4563,10 +4627,24 @@ breathw 150 150 200 200 400 400
           [9e-3, 0.27, 0.0306],
           buttonData.enabled ? buttonPressedColor : buttonColor
         );
-        renderMenuText(canvasObject, buttonData.buttonText, favorited.includes(buttonData.buttonText) ? favTextColor : textColor, [0.112, 0, 0.13 - i * 0.04], [1, 0.1]);
+        renderMenuText(
+          canvasObject,
+          buttonData.buttonText,
+          favorited.includes(buttonData.buttonText) ? favTextColor : textColor,
+          [0.112, 0, 0.13 - i * 0.04],
+          [1, 0.1]
+        );
         i++;
       });
-      getTransform(menu).method("set_localScale").invoke(Vector3.method("op_Multiply").invoke(Vector3.method("op_Multiply").invoke(getTransform(menu).method("get_localScale").invoke(), GTPlayer.field("nativeScale").value), menuscale));
+      getTransform(menu).method("set_localScale").invoke(
+        Vector3.method("op_Multiply").invoke(
+          Vector3.method("op_Multiply").invoke(
+            getTransform(menu).method("get_localScale").invoke(),
+            GTPlayer.field("nativeScale").value
+          ),
+          menuscale
+        )
+      );
       recenterMenu();
     }
     function renderReference() {
@@ -4577,7 +4655,14 @@ breathw 150 150 200 200 400 400
         reference.method("set_layer").invoke(2);
         addComponent(reference, Rigidbody).method("set_isKinematic").invoke(true);
       } else {
-        reference = createObject(zeroVector, identityQuaternion, [0.01, 0.01, 0.01], 0, bgColor, rightHandTransform);
+        reference = createObject(
+          zeroVector,
+          identityQuaternion,
+          [0.01, 0.01, 0.01],
+          0,
+          bgColor,
+          rightHandTransform
+        );
         referenceCollider = getComponent(reference, Collider);
         getTransform(reference).method("set_localPosition").invoke([0.01, -0.117, 0.05]);
         reference.method("set_layer").invoke(2);
@@ -4594,8 +4679,7 @@ breathw 150 150 200 200 400 400
         }
       }
       if (exists) {
-        if (info.buttonText == "Exit Favorite Mods")
-          return;
+        if (info.buttonText == "Exit Favorite Mods") return;
         for (let index = 0; index < buttons[11].length; index++) {
           const mod = buttons[11][index];
           if (mod.buttonText == info.buttonText) {
@@ -4604,8 +4688,7 @@ breathw 150 150 200 200 400 400
           }
         }
       } else {
-        if (info.buttonText == "Exit Favorite Mods")
-          return;
+        if (info.buttonText == "Exit Favorite Mods") return;
         buttons[11].push(info);
       }
     }
@@ -4614,8 +4697,7 @@ breathw 150 150 200 200 400 400
       buttons.forEach((buttonList, index) => {
         if (index != 12 && index != 11) {
           buttonList.forEach((button) => {
-            if (button.enabled)
-              buttons[12].push(button);
+            if (button.enabled) buttons[12].push(button);
           });
         }
       });
@@ -4635,12 +4717,7 @@ breathw 150 150 200 200 400 400
       const DirectionDivided = Vector3.method("op_Division").invoke(Direction, 4);
       const rayStartPosition = Vector3.method("op_Addition").invoke(StartPosition, DirectionDivided);
       const layerMask = overrideLayerMask || -3180559;
-      const hits = Physics.method("RaycastAll", 4).invoke(
-        rayStartPosition,
-        Direction,
-        512,
-        layerMask
-      );
+      const hits = Physics.method("RaycastAll", 4).invoke(rayStartPosition, Direction, 512, layerMask);
       let finalDistance = Infinity;
       let finalRay = null;
       for (const hit of hits) {
@@ -4656,7 +4733,10 @@ breathw 150 150 200 200 400 400
       } else if (finalRay) {
         EndPosition = finalRay.method("get_point").invoke();
       } else {
-        EndPosition = Vector3.method("op_Addition").invoke(StartPosition, Vector3.method("op_Multiply").invoke(Direction, 512));
+        EndPosition = Vector3.method("op_Addition").invoke(
+          StartPosition,
+          Vector3.method("op_Multiply").invoke(Direction, 512)
+        );
       }
       if (Vector3.method("op_Equality").invoke(EndPosition, zeroVector)) {
         const farDirection = Vector3.method("op_Multiply").invoke(Direction, 512);
@@ -4705,11 +4785,7 @@ breathw 150 150 200 200 400 400
           const randomValue = Math.random();
           let offset = zeroVector;
           if (randomValue > 0.75) {
-            offset = [
-              Math.random() * 0.2 - 0.1,
-              Math.random() * 0.2 - 0.1,
-              Math.random() * 0.2 - 0.1
-            ];
+            offset = [Math.random() * 0.2 - 0.1, Math.random() * 0.2 - 0.1, Math.random() * 0.2 - 0.1];
           }
           const finalPosition = Vector3.method("op_Addition").invoke(Position, offset);
           GunLine.method("SetPosition").invoke(i, finalPosition);
@@ -4724,7 +4800,10 @@ breathw 150 150 200 200 400 400
       if (righthand) {
         targetPos = rightHandTransform.method("get_position").invoke();
         targetRot = rightHandTransform.method("get_rotation").invoke();
-        targetRot = Quaternion.method("op_Multiply").invoke(targetRot, Quaternion.method("Euler").invoke(0, 0, 180));
+        targetRot = Quaternion.method("op_Multiply").invoke(
+          targetRot,
+          Quaternion.method("Euler").invoke(0, 0, 180)
+        );
       } else {
         targetPos = leftHandTransform.method("get_position").invoke();
         targetRot = leftHandTransform.method("get_rotation").invoke();
@@ -4739,7 +4818,11 @@ breathw 150 150 200 200 400 400
         } else {
           const newPos = Vector3.method("Lerp").invoke(menuPos, targetPos, Math.min(1, deltaTime * 15));
           menuTransform.method("set_position").invoke(newPos);
-          const newRot = Quaternion.method("Slerp").invoke(menuTransform.method("get_rotation").invoke(), targetRot, Math.min(1, deltaTime * 15));
+          const newRot = Quaternion.method("Slerp").invoke(
+            menuTransform.method("get_rotation").invoke(),
+            targetRot,
+            Math.min(1, deltaTime * 15)
+          );
           menuTransform.method("set_rotation").invoke(newRot);
         }
       } else {
@@ -4919,7 +5002,11 @@ breathw 150 150 200 200 400 400
     }
     function playerRigs() {
       const others = getRigs().filter((rig) => !rig.isNull() && !rig.handle.equals(LocalRig.handle));
-      return { method: (name) => ({ invoke: (i) => name == "get_Count" ? others.length : others[i] }) };
+      return {
+        method: (name) => ({
+          invoke: (i) => name == "get_Count" ? others.length : others[i]
+        })
+      };
     }
     function rigColor(rig) {
       try {
@@ -4944,6 +5031,92 @@ breathw 150 150 200 200 400 400
       }
     }
     let idGunButton = null;
+    const themes = [
+      [
+        [0.45, 0.1, 0.75, 1],
+        [1, 1, 1, 1],
+        [0.02, 0.02, 0.02, 1],
+        [0.28, 0.28, 0.28, 1]
+      ],
+      // BoxyMenu (default: rainbow wave)
+      [
+        [1, 0, 0, 1],
+        [1, 1, 1, 1],
+        [0, 0, 0, 1],
+        [1, 0, 0, 1]
+      ],
+      // Red
+      [
+        [0, 1, 0, 1],
+        [1, 1, 1, 1],
+        [0, 0, 0, 1],
+        [0, 1, 0, 1]
+      ],
+      // Green
+      [
+        [0, 0, 1, 1],
+        [1, 1, 1, 1],
+        [0, 0, 0, 1],
+        [0, 0, 1, 1]
+      ],
+      // Blue
+      [
+        [0.5, 0, 0.5, 1],
+        [1, 0.9, 1, 1],
+        [0.25, 0, 0.25, 1],
+        [0.7, 0, 0.7, 1]
+      ],
+      // Purple
+      [
+        [0, 0.7, 0.7, 1],
+        [1, 0.2, 0.8, 1],
+        [0, 0.3, 0.3, 1],
+        [1, 0, 0.7, 1]
+      ],
+      // Teal and pink
+      [
+        [0.9, 0.7, 0.1, 1],
+        [0, 0, 0, 1],
+        [0.2, 0.2, 0.2, 1],
+        [1, 0.84, 0, 1]
+      ],
+      // Gold
+      [
+        [0.7, 0.9, 1, 1],
+        [0.1, 0.2, 0.4, 1],
+        [0.5, 0.7, 0.9, 1],
+        [0.2, 0.4, 0.8, 1]
+      ],
+      // Ice
+      [
+        [0.6, 0, 0, 1],
+        [1, 0.7, 0.2, 1],
+        [0.2, 0, 0, 1],
+        [1, 0.3, 0, 1]
+      ],
+      // Ember
+      [
+        [0.05, 0.05, 0.1, 1],
+        [0.6, 0.8, 1, 1],
+        [0.1, 0.1, 0.2, 1],
+        [0.4, 0.6, 1, 1]
+      ],
+      // Midnight
+      [
+        [0.125, 0.125, 0.125, 1],
+        [1, 1, 0.9, 1],
+        [0.111, 0.111, 0.222, 1],
+        [0.111, 0.111, 0.67, 1]
+      ],
+      // Graphite
+      [
+        [1, 0.5, 0, 1],
+        [1, 0.7450981, 0.4901961, 1],
+        [0.666, 0.333, 0, 1],
+        [0.333, 0.15, 0, 1]
+      ]
+      // Orange
+    ];
     const buttons = [
       [
         // Main [0]
@@ -5076,13 +5249,23 @@ breathw 150 150 200 200 400 400
           isTogglable: false,
           toolTip: "Opens custom cosmetics."
         }),
-        new ButtonInfo({ buttonText: "Objects", method: () => {
-          currentCategory = 17;
-          currentPage = 0;
-          refreshCosmetics(true);
-          findGameObjects();
-        }, isTogglable: false, toolTip: "Spawns objects." }),
-        new ButtonInfo({ buttonText: "Players", method: () => openPlayers(), isTogglable: false, toolTip: "Lists the players in your room." }),
+        new ButtonInfo({
+          buttonText: "Objects",
+          method: () => {
+            currentCategory = 17;
+            currentPage = 0;
+            refreshCosmetics(true);
+            findGameObjects();
+          },
+          isTogglable: false,
+          toolTip: "Spawns objects."
+        }),
+        new ButtonInfo({
+          buttonText: "Players",
+          method: () => openPlayers(),
+          isTogglable: false,
+          toolTip: "Lists the players in your room."
+        }),
         // Keep Credits as the last tab: add new tabs above this one
         new ButtonInfo({
           buttonText: "Credits",
@@ -5107,8 +5290,7 @@ breathw 150 150 200 200 400 400
           method: () => {
             const lastPage = Math.ceil(buttons[currentCategory].length / 8) - 1;
             currentPage--;
-            if (currentPage < 0)
-              currentPage = lastPage;
+            if (currentPage < 0) currentPage = lastPage;
           },
           isTogglable: false
         }),
@@ -5145,94 +5327,11 @@ breathw 150 150 200 200 400 400
         new ButtonInfo({
           buttonText: "Change Menu Theme",
           method: () => {
-            themeIndex++;
-            themeIndex %= 12;
-            switch (themeIndex) {
-              case 0:
-                bgColor = [0.45, 0.1, 0.75, 1];
-                textColor = [1, 1, 1, 1];
-                buttonColor = [0.02, 0.02, 0.02, 1];
-                buttonPressedColor = [0.28, 0.28, 0.28, 1];
-                boardMaterial.method("set_color").invoke(bgColor);
-                break;
-              case 1:
-                bgColor = [1, 0, 0, 1];
-                textColor = [1, 1, 1, 1];
-                buttonColor = [0, 0, 0, 1];
-                buttonPressedColor = [1, 0, 0, 1];
-                boardMaterial.method("set_color").invoke(bgColor);
-                break;
-              case 2:
-                bgColor = [0, 1, 0, 1];
-                textColor = [1, 1, 1, 1];
-                buttonColor = [0, 0, 0, 1];
-                buttonPressedColor = [0, 1, 0, 1];
-                boardMaterial.method("set_color").invoke(bgColor);
-                break;
-              case 3:
-                bgColor = [0, 0, 1, 1];
-                textColor = [1, 1, 1, 1];
-                buttonColor = [0, 0, 0, 1];
-                buttonPressedColor = [0, 0, 1, 1];
-                boardMaterial.method("set_color").invoke(bgColor);
-                break;
-              case 4:
-                bgColor = [0.5, 0, 0.5, 1];
-                textColor = [1, 0.9, 1, 1];
-                buttonColor = [0.25, 0, 0.25, 1];
-                buttonPressedColor = [0.7, 0, 0.7, 1];
-                boardMaterial.method("set_color").invoke(bgColor);
-                break;
-              case 5:
-                bgColor = [0, 0.7, 0.7, 1];
-                textColor = [1, 0.2, 0.8, 1];
-                buttonColor = [0, 0.3, 0.3, 1];
-                buttonPressedColor = [1, 0, 0.7, 1];
-                boardMaterial.method("set_color").invoke(bgColor);
-                break;
-              case 6:
-                bgColor = [0.9, 0.7, 0.1, 1];
-                textColor = [0, 0, 0, 1];
-                buttonColor = [0.2, 0.2, 0.2, 1];
-                buttonPressedColor = [1, 0.84, 0, 1];
-                boardMaterial.method("set_color").invoke(bgColor);
-                break;
-              case 7:
-                bgColor = [0.7, 0.9, 1, 1];
-                textColor = [0.1, 0.2, 0.4, 1];
-                buttonColor = [0.5, 0.7, 0.9, 1];
-                buttonPressedColor = [0.2, 0.4, 0.8, 1];
-                boardMaterial.method("set_color").invoke(bgColor);
-                break;
-              case 8:
-                bgColor = [0.6, 0, 0, 1];
-                textColor = [1, 0.7, 0.2, 1];
-                buttonColor = [0.2, 0, 0, 1];
-                buttonPressedColor = [1, 0.3, 0, 1];
-                boardMaterial.method("set_color").invoke(bgColor);
-                break;
-              case 9:
-                bgColor = [0.05, 0.05, 0.1, 1];
-                textColor = [0.6, 0.8, 1, 1];
-                buttonColor = [0.1, 0.1, 0.2, 1];
-                buttonPressedColor = [0.4, 0.6, 1, 1];
-                boardMaterial.method("set_color").invoke(bgColor);
-                break;
-              case 10:
-                bgColor = [0.125, 0.125, 0.125, 1];
-                textColor = [1, 1, 0.9, 1];
-                buttonColor = [0.111, 0.111, 0.222, 1];
-                buttonPressedColor = [0.111, 0.111, 0.67, 1];
-                boardMaterial.method("set_color").invoke(bgColor);
-                break;
-              case 11:
-                bgColor = [1, 0.5, 0, 1];
-                textColor = [1, 0.7450981, 0.4901961, 1];
-                buttonColor = [0.666, 0.333, 0, 1];
-                buttonPressedColor = [0.333, 0.15, 0, 1];
-                boardMaterial.method("set_color").invoke(bgColor);
-                break;
-            }
+            themeIndex = (themeIndex + 1) % themes.length;
+            [bgColor, textColor, buttonColor, buttonPressedColor] = themes[themeIndex].map(
+              (color) => color.slice()
+            );
+            boardMaterial.method("set_color").invoke(bgColor);
           },
           isTogglable: false,
           toolTip: "Changes the theme of the menu."
@@ -5346,16 +5445,24 @@ breathw 150 150 200 200 400 400
           },
           toolTip: "Makes ESP have collisions."
         }),
-        new ButtonInfo({ buttonText: "0-255 Colors", enableMethod: () => {
-          color255 = true;
-        }, disableMethod: () => {
-          color255 = false;
-        } }),
-        new ButtonInfo({ buttonText: "Fast Color Steps", enableMethod: () => {
-          fastSteps = true;
-        }, disableMethod: () => {
-          fastSteps = false;
-        } }),
+        new ButtonInfo({
+          buttonText: "0-255 Colors",
+          enableMethod: () => {
+            color255 = true;
+          },
+          disableMethod: () => {
+            color255 = false;
+          }
+        }),
+        new ButtonInfo({
+          buttonText: "Fast Color Steps",
+          enableMethod: () => {
+            fastSteps = true;
+          },
+          disableMethod: () => {
+            fastSteps = false;
+          }
+        }),
         new ButtonInfo({ buttonText: "Red +", method: () => changeColor(0, 1), isTogglable: false }),
         new ButtonInfo({ buttonText: "Red -", method: () => changeColor(0, -1), isTogglable: false }),
         new ButtonInfo({ buttonText: "Green +", method: () => changeColor(1, 1), isTogglable: false }),
@@ -5365,11 +5472,16 @@ breathw 150 150 200 200 400 400
         new ButtonInfo({ buttonText: "BG Color", method: () => cycleColor(0), isTogglable: false }),
         new ButtonInfo({ buttonText: "Button Color", method: () => cycleColor(1), isTogglable: false }),
         new ButtonInfo({ buttonText: "Text Color", method: () => cycleColor(2), isTogglable: false }),
-        new ButtonInfo({ buttonText: "Soft Sounds", enabled: true, enableMethod: () => {
-          softSounds = true;
-        }, disableMethod: () => {
-          softSounds = false;
-        } })
+        new ButtonInfo({
+          buttonText: "Soft Sounds",
+          enabled: true,
+          enableMethod: () => {
+            softSounds = true;
+          },
+          disableMethod: () => {
+            softSounds = false;
+          }
+        })
       ],
       [
         // Movement Mods [3]
@@ -5388,7 +5500,13 @@ breathw 150 150 200 200 400 400
             if (leftGrab) {
               if (leftPlatform == null) {
                 const handTransform = leftHandTransform;
-                leftPlatform = createObject(platformPosition(handTransform), handTransform.method("get_rotation").invoke(), platformSize(), 3, bgColor);
+                leftPlatform = createObject(
+                  platformPosition(handTransform),
+                  handTransform.method("get_rotation").invoke(),
+                  platformSize(),
+                  3,
+                  bgColor
+                );
               }
             } else {
               if (leftPlatform != null) {
@@ -5399,7 +5517,13 @@ breathw 150 150 200 200 400 400
             if (rightGrab) {
               if (rightPlatform == null) {
                 const handTransform = rightHandTransform;
-                rightPlatform = createObject(platformPosition(handTransform), handTransform.method("get_rotation").invoke(), platformSize(), 3, bgColor);
+                rightPlatform = createObject(
+                  platformPosition(handTransform),
+                  handTransform.method("get_rotation").invoke(),
+                  platformSize(),
+                  3,
+                  bgColor
+                );
               }
             } else {
               if (rightPlatform != null) {
@@ -5416,7 +5540,13 @@ breathw 150 150 200 200 400 400
             if (leftTrigger) {
               if (leftPlatform == null) {
                 const handTransform = leftHandTransform;
-                leftPlatform = createObject(platformPosition(handTransform), handTransform.method("get_rotation").invoke(), platformSize(), 3, bgColor);
+                leftPlatform = createObject(
+                  platformPosition(handTransform),
+                  handTransform.method("get_rotation").invoke(),
+                  platformSize(),
+                  3,
+                  bgColor
+                );
               }
             } else {
               if (leftPlatform != null) {
@@ -5427,7 +5557,13 @@ breathw 150 150 200 200 400 400
             if (rightTrigger) {
               if (rightPlatform == null) {
                 const handTransform = rightHandTransform;
-                rightPlatform = createObject(platformPosition(handTransform), handTransform.method("get_rotation").invoke(), platformSize(), 3, bgColor);
+                rightPlatform = createObject(
+                  platformPosition(handTransform),
+                  handTransform.method("get_rotation").invoke(),
+                  platformSize(),
+                  3,
+                  bgColor
+                );
               }
             } else {
               if (rightPlatform != null) {
@@ -5444,7 +5580,13 @@ breathw 150 150 200 200 400 400
             if (leftGrab) {
               if (leftPlatform == null) {
                 const handTransform = leftHandTransform;
-                leftPlatform = createObject(platformPosition(handTransform), handTransform.method("get_rotation").invoke(), platformSize(), 3, bgColor);
+                leftPlatform = createObject(
+                  platformPosition(handTransform),
+                  handTransform.method("get_rotation").invoke(),
+                  platformSize(),
+                  3,
+                  bgColor
+                );
                 addComponent(leftPlatform, GorillaSurfaceOverride).field("overrideIndex").value = 61;
               }
             } else {
@@ -5456,7 +5598,13 @@ breathw 150 150 200 200 400 400
             if (rightGrab) {
               if (rightPlatform == null) {
                 const handTransform = rightHandTransform;
-                rightPlatform = createObject(platformPosition(handTransform), handTransform.method("get_rotation").invoke(), platformSize(), 3, bgColor);
+                rightPlatform = createObject(
+                  platformPosition(handTransform),
+                  handTransform.method("get_rotation").invoke(),
+                  platformSize(),
+                  3,
+                  bgColor
+                );
                 addComponent(rightPlatform, GorillaSurfaceOverride).field("overrideIndex").value = 61;
               }
             } else {
@@ -5516,7 +5664,10 @@ breathw 150 150 200 200 400 400
               );
               rigidbody.method("set_velocity").invoke(Vector3.field("zeroVector").value);
               const transform = getTransform(GorillaTagger);
-              const vrot = Quaternion.method("op_Multiply", 2).invoke(rightHandTransform.method("get_rotation").invoke(), GTPlayer.field("rightHand").field("handRotOffset").value);
+              const vrot = Quaternion.method("op_Multiply", 2).invoke(
+                rightHandTransform.method("get_rotation").invoke(),
+                GTPlayer.field("rightHand").field("handRotOffset").value
+              );
               const vfor = Vector3.method("get_forward").invoke();
               let forward = mulQV.invoke(vrot, vfor);
               let position = transform.method("get_position").invoke();
@@ -5531,9 +5682,17 @@ breathw 150 150 200 200 400 400
           buttonText: "Slow Time",
           method: () => {
             const speed = -0.15;
-            let disp = Vector3.method("op_Addition", 2).invoke(rigidbody.method("get_linearVelocity").invoke(), Physics.method("get_gravity").invoke());
-            disp = Vector3.method("op_Multiply", 2).invoke(disp, Time.method("get_fixedDeltaTime").invoke() * speed);
-            rigidbody.method("MovePosition").invoke(Vector3.method("op_Addition", 2).invoke(rigidbody.method("get_position").invoke(), disp));
+            let disp = Vector3.method("op_Addition", 2).invoke(
+              rigidbody.method("get_linearVelocity").invoke(),
+              Physics.method("get_gravity").invoke()
+            );
+            disp = Vector3.method("op_Multiply", 2).invoke(
+              disp,
+              Time.method("get_fixedDeltaTime").invoke() * speed
+            );
+            rigidbody.method("MovePosition").invoke(
+              Vector3.method("op_Addition", 2).invoke(rigidbody.method("get_position").invoke(), disp)
+            );
           },
           toolTip: "Slows down physics."
         }),
@@ -5541,9 +5700,17 @@ breathw 150 150 200 200 400 400
           buttonText: "Quick Time",
           method: () => {
             const speed = 0.15;
-            let disp = Vector3.method("op_Addition", 2).invoke(rigidbody.method("get_linearVelocity").invoke(), Physics.method("get_gravity").invoke());
-            disp = Vector3.method("op_Multiply", 2).invoke(disp, Time.method("get_fixedDeltaTime").invoke() * speed);
-            rigidbody.method("MovePosition").invoke(Vector3.method("op_Addition", 2).invoke(rigidbody.method("get_position").invoke(), disp));
+            let disp = Vector3.method("op_Addition", 2).invoke(
+              rigidbody.method("get_linearVelocity").invoke(),
+              Physics.method("get_gravity").invoke()
+            );
+            disp = Vector3.method("op_Multiply", 2).invoke(
+              disp,
+              Time.method("get_fixedDeltaTime").invoke() * speed
+            );
+            rigidbody.method("MovePosition").invoke(
+              Vector3.method("op_Addition", 2).invoke(rigidbody.method("get_position").invoke(), disp)
+            );
           },
           toolTip: "Speeds up physics."
         }),
@@ -5566,16 +5733,22 @@ breathw 150 150 200 200 400 400
           buttonText: "Size Changer",
           disableMethod: () => {
             GTPlayer.field("nativeScale").value = 1;
-            getTransform(LocalRig).method("set_localScale").invoke(Vector3.field("one").value.method("op_Multiply").invoke(LocalRig.field("NativeScale").value));
+            getTransform(LocalRig).method("set_localScale").invoke(
+              Vector3.field("one").value.method("op_Multiply").invoke(LocalRig.field("NativeScale").value)
+            );
           },
           method: () => {
             if (rightTrigger) {
               GTPlayer.field("nativeScale").value += 0.01;
-              getTransform(LocalRig).method("set_localScale").invoke(Vector3.field("one").value.method("op_Multiply").invoke(LocalRig.field("NativeScale").value));
+              getTransform(LocalRig).method("set_localScale").invoke(
+                Vector3.field("one").value.method("op_Multiply").invoke(LocalRig.field("NativeScale").value)
+              );
             }
             if (leftTrigger) {
               GTPlayer.field("nativeScale").value -= 0.01;
-              getTransform(LocalRig).method("set_localScale").invoke(Vector3.field("one").value.method("op_Multiply").invoke(LocalRig.field("NativeScale").value));
+              getTransform(LocalRig).method("set_localScale").invoke(
+                Vector3.field("one").value.method("op_Multiply").invoke(LocalRig.field("NativeScale").value)
+              );
             }
           },
           toolTip: "Makes you able to change size with triggers."
@@ -5592,7 +5765,13 @@ breathw 150 150 200 200 400 400
             if (rightGrab && !rightPrimary) {
               if (checkpoint == null) {
                 const handTransform = rightHandTransform;
-                checkpoint = createObject(handTransform.method("get_position").invoke(), identityQuaternion, [0.2, 0.2, 0.2], 3, bgColor);
+                checkpoint = createObject(
+                  handTransform.method("get_position").invoke(),
+                  identityQuaternion,
+                  [0.2, 0.2, 0.2],
+                  3,
+                  bgColor
+                );
                 Destroy(getComponent(checkpoint, BoxCollider));
               } else {
                 const handTransform = rightHandTransform;
@@ -5647,7 +5826,10 @@ breathw 150 150 200 200 400 400
         new ButtonInfo({
           buttonText: "Low Gravity",
           method: () => {
-            const force = Vector3.method("op_Multiply", 2).invoke(Vector3.field("upVector").value, deltaTime * (6.66 / deltaTime));
+            const force = Vector3.method("op_Multiply", 2).invoke(
+              Vector3.field("upVector").value,
+              deltaTime * (6.66 / deltaTime)
+            );
             rigidbody.method("AddForce", 2).invoke(force, 5);
           },
           toolTip: "Makes gravity lower on your character."
@@ -5655,7 +5837,10 @@ breathw 150 150 200 200 400 400
         new ButtonInfo({
           buttonText: "Zero Gravity",
           method: () => {
-            const force = Vector3.method("op_Multiply", 2).invoke(Vector3.field("upVector").value, deltaTime * (9.81 / deltaTime));
+            const force = Vector3.method("op_Multiply", 2).invoke(
+              Vector3.field("upVector").value,
+              deltaTime * (9.81 / deltaTime)
+            );
             rigidbody.method("AddForce", 2).invoke(force, 5);
           },
           toolTip: "Makes gravity lower on your character."
@@ -5663,7 +5848,10 @@ breathw 150 150 200 200 400 400
         new ButtonInfo({
           buttonText: "High Gravity",
           method: () => {
-            const force = Vector3.method("op_Multiply", 2).invoke(Vector3.field("downVector").value, deltaTime * (7.77 / deltaTime));
+            const force = Vector3.method("op_Multiply", 2).invoke(
+              Vector3.field("downVector").value,
+              deltaTime * (7.77 / deltaTime)
+            );
             rigidbody.method("AddForce", 2).invoke(force, 5);
           },
           toolTip: "Makes gravity higher on your character."
@@ -5679,7 +5867,10 @@ breathw 150 150 200 200 400 400
             if (walkPos != Vector3.field("zeroVector").value && rightGrab) {
               const force = Vector3.method("op_Multiply", 2).invoke(walkNormal, -5);
               rigidbody.method("AddForce").invoke(force, 5);
-              const zeroForce = Vector3.method("op_Multiply", 2).invoke(Vector3.field("upVector").value, deltaTime * (9.81 / deltaTime));
+              const zeroForce = Vector3.method("op_Multiply", 2).invoke(
+                Vector3.field("upVector").value,
+                deltaTime * (9.81 / deltaTime)
+              );
               rigidbody.method("AddForce", 2).invoke(zeroForce, 5);
             }
           },
@@ -5696,7 +5887,10 @@ breathw 150 150 200 200 400 400
             if (walkPos != Vector3.field("zeroVector").value && rightGrab) {
               const force = Vector3.method("op_Multiply", 2).invoke(walkNormal, -9.81);
               rigidbody.method("AddForce").invoke(force, 5);
-              const zeroForce = Vector3.method("op_Multiply", 2).invoke(Vector3.field("upVector").value, deltaTime * (9.81 / deltaTime));
+              const zeroForce = Vector3.method("op_Multiply", 2).invoke(
+                Vector3.field("upVector").value,
+                deltaTime * (9.81 / deltaTime)
+              );
               rigidbody.method("AddForce", 2).invoke(zeroForce, 5);
             }
           },
@@ -5724,7 +5918,12 @@ breathw 150 150 200 200 400 400
               const gunData = renderGun();
               const gunPointer = gunData.gunPointer;
               if (rightTrigger && !perviousTeleportKey) {
-                teleportPlayer(Vector3.method("op_Addition", 2).invoke([0, 30, 0], getTransform(gunPointer).method("get_position").invoke()));
+                teleportPlayer(
+                  Vector3.method("op_Addition", 2).invoke(
+                    [0, 30, 0],
+                    getTransform(gunPointer).method("get_position").invoke()
+                  )
+                );
                 rigidbody.method("set_velocity").invoke(zeroVector);
               }
               perviousTeleportKey = rightTrigger;
@@ -5738,7 +5937,12 @@ breathw 150 150 200 200 400 400
             const vrrigs = playerRigs();
             const vrrigtotal = vrrigs.method("get_Count").invoke();
             const playerRig = vrrigs.method("get_Item").invoke(Math.floor(Math.random() * vrrigtotal));
-            teleportPlayer(Vector3.method("op_Addition", 2).invoke([0, 30, 0], getTransform(playerRig).method("get_position").invoke()));
+            teleportPlayer(
+              Vector3.method("op_Addition", 2).invoke(
+                [0, 30, 0],
+                getTransform(playerRig).method("get_position").invoke()
+              )
+            );
             rigidbody.method("set_velocity").invoke(zeroVector);
           },
           isTogglable: false,
@@ -5847,8 +6051,18 @@ breathw 150 150 200 200 400 400
           method: () => {
             let predCount = 0.02;
             restoreHands();
-            getTransform(lvT).method("set_position").invoke(Vector3.method("op_Subtraction", 2).invoke(getTransform(headCollider).method("get_position").invoke(), leftHandTransform.method("get_position").invoke()));
-            getTransform(rvT).method("set_position").invoke(Vector3.method("op_Subtraction", 2).invoke(getTransform(headCollider).method("get_position").invoke(), rightHandTransform.method("get_position").invoke()));
+            getTransform(lvT).method("set_position").invoke(
+              Vector3.method("op_Subtraction", 2).invoke(
+                getTransform(headCollider).method("get_position").invoke(),
+                leftHandTransform.method("get_position").invoke()
+              )
+            );
+            getTransform(rvT).method("set_position").invoke(
+              Vector3.method("op_Subtraction", 2).invoke(
+                getTransform(headCollider).method("get_position").invoke(),
+                rightHandTransform.method("get_position").invoke()
+              )
+            );
             let leftHandPosition = leftHandTransform.method("get_position").invoke();
             let rightHandPosition = rightHandTransform.method("get_position").invoke();
             let leftHandVelocity = getComponent(lvT, GorillaVelocityTracker).method("GetAverageVelocity").invoke(true, 0, false);
@@ -5858,9 +6072,12 @@ breathw 150 150 200 200 400 400
             leftHandVelocity = Vector3.method("ClampMagnitude").invoke(leftHandVelocity, 0.3);
             leftHandPosition = Vector3.method("op_Subtraction", 2).invoke(leftHandPosition, leftHandVelocity);
             rightHandVelocity = Vector3.method("ClampMagnitude").invoke(rightHandVelocity, 0.3);
-            rightHandPosition = Vector3.method("op_Subtraction", 2).invoke(rightHandPosition, rightHandVelocity);
-            leftHandTransform.method("set_position").invoke(leftHandPosition);
-            rightHandTransform.method("set_position").invoke(rightHandPosition);
+            rightHandPosition = Vector3.method("op_Subtraction", 2).invoke(
+              rightHandPosition,
+              rightHandVelocity
+            );
+            nudgeHand("left", leftHandPosition);
+            nudgeHand("right", rightHandPosition);
           },
           disableMethod: () => {
             Destroy(lvT);
@@ -5881,10 +6098,15 @@ breathw 150 150 200 200 400 400
           isTogglable: false,
           toolTip: "Returns you back to the main category."
         }),
-        new ButtonInfo({ buttonText: "Emote Mods", method: () => {
-          currentCategory = 20;
-          currentPage = 0;
-        }, isTogglable: false, toolTip: "Opens the emotes category." }),
+        new ButtonInfo({
+          buttonText: "Emote Mods",
+          method: () => {
+            currentCategory = 20;
+            currentPage = 0;
+          },
+          isTogglable: false,
+          toolTip: "Opens the emotes category."
+        }),
         new ButtonInfo({
           buttonText: "Spawn Hoverboard",
           method: () => dropHoverboard(bgColor),
@@ -5914,7 +6136,9 @@ breathw 150 150 200 200 400 400
             sendPlayerColor([channel(5), channel(3), channel(1)]);
           },
           disableMethod: () => {
-            const saved = ["redValue", "greenValue", "blueValue"].map((key) => PlayerPrefs.method("GetFloat", 1).invoke(Il2Cpp.string(key)));
+            const saved = ["redValue", "greenValue", "blueValue"].map(
+              (key) => PlayerPrefs.method("GetFloat", 1).invoke(Il2Cpp.string(key))
+            );
             sendPlayerColor(saved);
           },
           toolTip: "Cycles your monkey color. Others can see it."
@@ -5976,7 +6200,9 @@ breathw 150 150 200 200 400 400
               playerInfoGunDelay = time + 1;
               sendNotification(message, true, 15);
               playerInfoMessage = message;
-              speakPlayerInfo("Player information. Name: " + nick + ". Room player number: " + actor + ". Account creation date is unavailable. First seen in this room: " + observed + ". Your headset time zone is " + zone + ".");
+              speakPlayerInfo(
+                "Player information. Name: " + nick + ". Room player number: " + actor + ". Account creation date is unavailable. First seen in this room: " + observed + ". Your headset time zone is " + zone + "."
+              );
             } catch (e) {
               console.log("[player info] " + e);
               sendNotification("Info Gun error: " + e, true, 15);
@@ -6013,7 +6239,8 @@ breathw 150 150 200 200 400 400
                 sendNotification("Could not copy player ID to the Quest clipboard");
                 return;
               }
-              if (idGunButton) idGunButton.toolTip = "Last copied player ID: " + playerId + " (copied to the Quest clipboard). Hold grip and trigger a player to copy another ID.";
+              if (idGunButton)
+                idGunButton.toolTip = "Last copied player ID: " + playerId + " (copied to the Quest clipboard). Hold grip and trigger a player to copy another ID.";
               sendNotification("Copied player ID to Quest clipboard: " + playerId, true, 15);
             } catch (e) {
               console.log("[id-gun] " + e);
@@ -6060,14 +6287,30 @@ breathw 150 150 200 200 400 400
               const notthem = getTransform(headCollider).method("get_position").invoke();
               let distance = Vector3.method("Distance").invoke(they, notthem);
               if (distance < 0.25) {
-                const vel = Vector3.method("op_Addition", 2).invoke(Vector3.method("op_Multiply").invoke(Vector3.method("Normalize").invoke(Vector3.method("op_Subtraction", 2).invoke(they, punchLastRight[index])), highPunchPower ? 10 : 5), rigidbody.method("get_velocity").invoke());
+                const vel = Vector3.method("op_Addition", 2).invoke(
+                  Vector3.method("op_Multiply").invoke(
+                    Vector3.method("Normalize").invoke(
+                      Vector3.method("op_Subtraction", 2).invoke(they, punchLastRight[index])
+                    ),
+                    highPunchPower ? 10 : 5
+                  ),
+                  rigidbody.method("get_velocity").invoke()
+                );
                 rigidbody.method("set_velocity").invoke(vel);
               }
               punchLastRight[index] = they;
               they = vrrig.field("leftHandTransform").value.method("get_position").invoke();
               distance = Vector3.method("Distance").invoke(they, notthem);
               if (distance < 0.25) {
-                const vel = Vector3.method("op_Addition", 2).invoke(Vector3.method("op_Multiply").invoke(Vector3.method("Normalize").invoke(Vector3.method("op_Subtraction", 2).invoke(they, punchLastLeft[index])), highPunchPower ? 10 : 5), rigidbody.method("get_velocity").invoke());
+                const vel = Vector3.method("op_Addition", 2).invoke(
+                  Vector3.method("op_Multiply").invoke(
+                    Vector3.method("Normalize").invoke(
+                      Vector3.method("op_Subtraction", 2).invoke(they, punchLastLeft[index])
+                    ),
+                    highPunchPower ? 10 : 5
+                  ),
+                  rigidbody.method("get_velocity").invoke()
+                );
                 rigidbody.method("set_velocity").invoke(vel);
               }
               punchLastLeft[index] = they;
@@ -6167,8 +6410,7 @@ breathw 150 150 200 200 400 400
             const elapsed = Time.method("get_realtimeSinceStartup").invoke() - lastTime;
             if (elapsed < targetDelta) {
               const sleepMs = Math.floor((targetDelta - elapsed) * 1e3);
-              if (sleepMs > 0)
-                Thread.method("Sleep").invoke(sleepMs);
+              if (sleepMs > 0) Thread.method("Sleep").invoke(sleepMs);
             }
             lastTime = Time.method("get_realtimeSinceStartup").invoke();
           },
@@ -6182,8 +6424,7 @@ breathw 150 150 200 200 400 400
             const elapsed = Time.method("get_realtimeSinceStartup").invoke() - lastTime;
             if (elapsed < targetDelta) {
               const sleepMs = Math.floor((targetDelta - elapsed) * 1e3);
-              if (sleepMs > 0)
-                Thread.method("Sleep").invoke(sleepMs);
+              if (sleepMs > 0) Thread.method("Sleep").invoke(sleepMs);
             }
             lastTime = Time.method("get_realtimeSinceStartup").invoke();
           },
@@ -6197,8 +6438,7 @@ breathw 150 150 200 200 400 400
             const elapsed = Time.method("get_realtimeSinceStartup").invoke() - lastTime;
             if (elapsed < targetDelta) {
               const sleepMs = Math.floor((targetDelta - elapsed) * 1e3);
-              if (sleepMs > 0)
-                Thread.method("Sleep").invoke(sleepMs);
+              if (sleepMs > 0) Thread.method("Sleep").invoke(sleepMs);
             }
             lastTime = Time.method("get_realtimeSinceStartup").invoke();
           },
@@ -6262,7 +6502,10 @@ breathw 150 150 200 200 400 400
               const gunPointer = gunData.gunPointer;
               if (rightTrigger) {
                 LocalRig.method("set_enabled").invoke(false);
-                const position = Vector3.method("op_Addition", 2).invoke([0, 1, 0], getTransform(gunPointer).method("get_position").invoke());
+                const position = Vector3.method("op_Addition", 2).invoke(
+                  [0, 1, 0],
+                  getTransform(gunPointer).method("get_position").invoke()
+                );
                 getTransform(LocalRig).method("set_position").invoke(position);
               } else {
                 LocalRig.method("set_enabled").invoke(true);
@@ -6400,7 +6643,24 @@ breathw 150 150 200 200 400 400
           },
           toolTip: "Rotate your head sideways."
         }),
-        new ButtonInfo({ buttonText: "Ragdoll SS", method: () => updateRagdoll(), disableMethod: () => stopRagdoll(), toolTip: "Press B to ragdoll in any room type and game mode." })
+        new ButtonInfo({
+          buttonText: "Ragdoll SS",
+          method: () => updateRagdoll(),
+          disableMethod: () => stopRagdoll(),
+          toolTip: "Press B to ragdoll. Others can carry you, and rip your arms off by pulling hard."
+        }),
+        new ButtonInfo({
+          buttonText: "Rig Copier CS",
+          method: () => spawnRigCopy(),
+          isTogglable: false,
+          toolTip: "Drops a ragdoll copy of you, up to 5. Only you see them. Grip to carry, two hands to rip arms off."
+        }),
+        new ButtonInfo({
+          buttonText: "Clear Rig Copies",
+          method: () => clearRigCopies(),
+          isTogglable: false,
+          toolTip: "Removes your rig copies."
+        })
       ],
       [
         // Misc Mods [7]
@@ -6462,7 +6722,8 @@ breathw 150 150 200 200 400 400
               const rig = rigs.method("get_Item").invoke(i);
               if (rig == null || rig.isNull() || playerIsLocal(rig)) continue;
               const cosmetics = String(rig.field("concatStringOfCosmeticsAllowed").value);
-              if (rareCosmetics.some((id) => cosmetics.includes(id))) drawPlayerTracer(cosmeticLinePool, from, rig);
+              if (rareCosmetics.some((id) => cosmetics.includes(id)))
+                drawPlayerTracer(cosmeticLinePool, from, rig);
             }
           },
           isTogglable: true,
@@ -6498,13 +6759,21 @@ breathw 150 150 200 200 400 400
             for (let i = 0; i < total; i++) {
               const rig = rigs.method("get_Item").invoke(i);
               if (rig == null || rig.isNull() || playerIsLocal(rig)) continue;
-              const distance = Vector3.method("Distance").invoke(origin, getTransform(rig).method("get_position").invoke());
+              const distance = Vector3.method("Distance").invoke(
+                origin,
+                getTransform(rig).method("get_position").invoke()
+              );
               if (distance < nearestDistance) {
                 nearestDistance = distance;
                 nearestRig = rig;
               }
             }
-            if (nearestRig != null) drawPlayerTracer(nearestLinePool, rightHandTransform.method("get_position").invoke(), nearestRig);
+            if (nearestRig != null)
+              drawPlayerTracer(
+                nearestLinePool,
+                rightHandTransform.method("get_position").invoke(),
+                nearestRig
+              );
           },
           isTogglable: true,
           toolTip: "Puts tracers on your right hand. Shows only the nearest player to reduce lag."
@@ -6537,17 +6806,28 @@ breathw 150 150 200 200 400 400
           isTogglable: true,
           toolTip: "Puts capsules on everyone."
         }),
-        new ButtonInfo({ buttonText: "Name Tags", enabled: true, enableMethod: () => {
-          nameTags = true;
-        }, disableMethod: () => {
-          nameTags = false;
-        } }),
-        new ButtonInfo({ buttonText: "Mod Checker", enabled: true, enableMethod: () => {
-          modChecker = true;
-        }, disableMethod: () => {
-          modChecker = false;
-          clearModLabels();
-        }, toolTip: "Shows a rainbow MODDED CLIENT tag for players broadcasting a recognized mod marker. Not every mod is remotely detectable." })
+        new ButtonInfo({
+          buttonText: "Name Tags",
+          enabled: true,
+          enableMethod: () => {
+            nameTags = true;
+          },
+          disableMethod: () => {
+            nameTags = false;
+          }
+        }),
+        new ButtonInfo({
+          buttonText: "Mod Checker",
+          enabled: true,
+          enableMethod: () => {
+            modChecker = true;
+          },
+          disableMethod: () => {
+            modChecker = false;
+            clearModLabels();
+          },
+          toolTip: "Shows a rainbow MODDED CLIENT tag for players broadcasting a recognized mod marker. Not every mod is remotely detectable."
+        })
       ],
       [
         // Overpowered Mods [9]
@@ -6632,22 +6912,21 @@ breathw 150 150 200 200 400 400
                   shouldLeave = true;
                   break;
                 }
-                ;
                 if (concat.includes("LBAAK.")) {
                   shouldLeave = true;
                   break;
                 }
-                ;
                 if (concat.includes("LMAPY.")) {
                   shouldLeave = true;
                   break;
                 }
-                ;
               }
               if (shouldLeave == true) {
                 let room = "";
                 try {
-                  room = String(PhotonNetwork.method("get_CurrentRoom").invoke().method("get_Name").invoke());
+                  room = String(
+                    PhotonNetwork.method("get_CurrentRoom").invoke().method("get_Name").invoke()
+                  );
                 } finally {
                   NetworkSystem.method("ReturnToSinglePlayer").invoke();
                 }
@@ -6797,37 +7076,65 @@ breathw 150 150 200 200 400 400
       ],
       [
         // Cosmetics [16]
-        new ButtonInfo({ buttonText: "Exit Cosmetics", method: () => {
-          currentCategory = 0;
-          currentPage = 0;
-        }, isTogglable: false }),
-        new ButtonInfo({ buttonText: "Import Model As Cosmetic", method: () => importCosmetic(), isTogglable: false }),
+        new ButtonInfo({
+          buttonText: "Exit Cosmetics",
+          method: () => {
+            currentCategory = 0;
+            currentPage = 0;
+          },
+          isTogglable: false
+        }),
+        new ButtonInfo({
+          buttonText: "Import Model As Cosmetic",
+          method: () => importCosmetic(),
+          isTogglable: false
+        }),
         new ButtonInfo({ buttonText: "Refresh Cosmetics", method: () => refreshCosmetics(), isTogglable: false }),
-        new ButtonInfo({ buttonText: "Preview Cosmetic", enableMethod: () => {
-          preview = true;
-        }, disableMethod: () => {
-          preview = false;
-        } }),
+        new ButtonInfo({
+          buttonText: "Preview Cosmetic",
+          enableMethod: () => {
+            preview = true;
+          },
+          disableMethod: () => {
+            preview = false;
+          }
+        }),
         new ButtonInfo({ buttonText: "Bigger Cosmetic", method: () => adjustCosmetic(1.2, 0), isTogglable: false }),
-        new ButtonInfo({ buttonText: "Smaller Cosmetic", method: () => adjustCosmetic(1 / 1.2, 0), isTogglable: false }),
+        new ButtonInfo({
+          buttonText: "Smaller Cosmetic",
+          method: () => adjustCosmetic(1 / 1.2, 0),
+          isTogglable: false
+        }),
         new ButtonInfo({ buttonText: "Raise Cosmetic", method: () => adjustCosmetic(1, 0.05), isTogglable: false }),
-        new ButtonInfo({ buttonText: "Lower Cosmetic", method: () => adjustCosmetic(1, -0.05), isTogglable: false }),
+        new ButtonInfo({
+          buttonText: "Lower Cosmetic",
+          method: () => adjustCosmetic(1, -0.05),
+          isTogglable: false
+        }),
         new ButtonInfo({ buttonText: "Remove Cosmetic", method: () => equipCosmetic(""), isTogglable: false })
       ],
       [
         // Objects [17]
-        new ButtonInfo({ buttonText: "Exit Objects", method: () => {
-          currentCategory = 0;
-          currentPage = 0;
-        }, isTogglable: false }),
+        new ButtonInfo({
+          buttonText: "Exit Objects",
+          method: () => {
+            currentCategory = 0;
+            currentPage = 0;
+          },
+          isTogglable: false
+        }),
         new ButtonInfo({ buttonText: "Change Object", method: () => changeObject(1), isTogglable: false }),
         new ButtonInfo({ buttonText: "- Object", method: () => changeObject(-1), isTogglable: false }),
         new ButtonInfo({ buttonText: "Spawn Object", method: () => spawnObject(false), isTogglable: false }),
-        new ButtonInfo({ buttonText: "Rain Objects", enableMethod: () => {
-          rainOn = true;
-        }, disableMethod: () => {
-          rainOn = false;
-        } }),
+        new ButtonInfo({
+          buttonText: "Rain Objects",
+          enableMethod: () => {
+            rainOn = true;
+          },
+          disableMethod: () => {
+            rainOn = false;
+          }
+        }),
         new ButtonInfo({ buttonText: "Clear Objects", method: () => clearObjects(), isTogglable: false })
       ],
       [
@@ -6869,7 +7176,10 @@ breathw 150 150 200 200 400 400
     function addDefaultSound(folder) {
       try {
         const bytes = Il2Cpp.corlib.class("System.Convert").method("FromBase64String").invoke(Il2Cpp.string(defaultSound));
-        File.writeAllBytes(folder + "/GameModdedByBoxy.wav", bytes.elements.handle.readByteArray(bytes.length));
+        File.writeAllBytes(
+          folder + "/GameModdedByBoxy.wav",
+          bytes.elements.handle.readByteArray(bytes.length)
+        );
       } catch (e) {
         console.log("[sound] default sound failed: " + e);
       }
@@ -6944,8 +7254,11 @@ breathw 150 150 200 200 400 400
             }
             console.log("[player-info] speech ready: " + sound.seconds.toFixed(1) + "s");
             startClip(sound.clip, sound.seconds, false);
-            console.log("[player-info] speech sent: recorder " + (soundRecorder ? "switched to clip" : "NOT switched"));
-            if (!soundRecorder) sendNotification(playerInfoMessage + " | Voice not sent (recorder busy)", true, 15);
+            console.log(
+              "[player-info] speech sent: recorder " + (soundRecorder ? "switched to clip" : "NOT switched")
+            );
+            if (!soundRecorder)
+              sendNotification(playerInfoMessage + " | Voice not sent (recorder busy)", true, 15);
           } catch (e) {
             console.log("[player-info] speech failed: " + e);
             sendNotification(playerInfoMessage + " | Voice failed: " + e, true, 15);
@@ -6984,7 +7297,8 @@ breathw 150 150 200 200 400 400
         }
         o += 8 + length + length % 2;
       }
-      if (format != 1 && format != 65534 || bits != 16 || !channels || !size) throw new Error("save it as 16-bit PCM .wav");
+      if (format != 1 && format != 65534 || bits != 16 || !channels || !size)
+        throw new Error("save it as 16-bit PCM .wav");
       const count = Math.floor(size / 2 / channels) * channels;
       const samples = new Float32Array(count);
       for (let i = 0; i < count; i++) {
@@ -7011,7 +7325,13 @@ breathw 150 150 200 200 400 400
       const data = Il2Cpp.array(Il2Cpp.corlib.class("System.Single"), samples.length);
       data.elements.handle.writeByteArray(samples.buffer);
       const AudioClip = Il2Cpp.domain.assembly("UnityEngine.AudioModule").image.class("UnityEngine.AudioClip");
-      const clip = AudioClip.method("Create", 5).invoke(Il2Cpp.string("soundboard"), samples.length / channels, channels, rate, false);
+      const clip = AudioClip.method("Create", 5).invoke(
+        Il2Cpp.string("soundboard"),
+        samples.length / channels,
+        channels,
+        rate,
+        false
+      );
       clip.method("SetData").overload("System.Single[]", "System.Int32").invoke(data, 0);
       return { clip, seconds: samples.length / channels / rate };
     }
@@ -7043,7 +7363,14 @@ breathw 150 150 200 200 400 400
       const deleteCodec = fn("AMediaCodec_delete", "int", ["pointer"]);
       const dequeueIn = fn("AMediaCodec_dequeueInputBuffer", "ssize_t", ["pointer", "int64"]);
       const inputBuffer = fn("AMediaCodec_getInputBuffer", "pointer", ["pointer", "size_t", "pointer"]);
-      const queueIn = fn("AMediaCodec_queueInputBuffer", "int", ["pointer", "size_t", "long", "size_t", "uint64", "uint32"]);
+      const queueIn = fn("AMediaCodec_queueInputBuffer", "int", [
+        "pointer",
+        "size_t",
+        "long",
+        "size_t",
+        "uint64",
+        "uint32"
+      ]);
       const dequeueOut = fn("AMediaCodec_dequeueOutputBuffer", "ssize_t", ["pointer", "pointer", "int64"]);
       const outputBuffer = fn("AMediaCodec_getOutputBuffer", "pointer", ["pointer", "size_t", "pointer"]);
       const releaseOut = fn("AMediaCodec_releaseOutputBuffer", "int", ["pointer", "size_t", "bool"]);
@@ -7076,7 +7403,8 @@ breathw 150 150 200 200 400 400
         let channels = intValue(format, "channel-count");
         codec = createDecoder(text(mime));
         if (codec.isNull()) throw new Error("no decoder for " + mime);
-        if (configure(codec, format, G.ptr(0), G.ptr(0), 0) != 0 || start(codec) != 0) throw new Error("decoder wouldn't start");
+        if (configure(codec, format, G.ptr(0), G.ptr(0), 0) != 0 || start(codec) != 0)
+          throw new Error("decoder wouldn't start");
         const info = G.Memory.alloc(32);
         const size = G.Memory.alloc(8);
         const chunks = [];
@@ -7216,8 +7544,14 @@ breathw 150 150 200 200 400 400
           for (const name of ["GorillaLocomotion.GTPlayer", "FreeHoverboardInstance", "FreeHoverboardManager"]) {
             try {
               const klass2 = AssemblyCSharp.class(name);
-              for (const m of klass2.methods) if (/hover|grab/i.test(m.name)) console.log("[hover] " + name + " method " + m.name + "(" + m.parameters.map((p) => p.type.name).join(", ") + ")");
-              for (const f of klass2.fields) if (/hover|grab/i.test(f.name)) console.log("[hover] " + name + " field " + f.type.name + " " + f.name);
+              for (const m of klass2.methods)
+                if (/hover|grab/i.test(m.name))
+                  console.log(
+                    "[hover] " + name + " method " + m.name + "(" + m.parameters.map((p) => p.type.name).join(", ") + ")"
+                  );
+              for (const f of klass2.fields)
+                if (/hover|grab/i.test(f.name))
+                  console.log("[hover] " + name + " field " + f.type.name + " " + f.name);
             } catch (e) {
               console.log("[hover] " + name + ": " + e);
             }
@@ -7285,7 +7619,8 @@ breathw 150 150 200 200 400 400
           const boards = Object.method("FindObjectsOfType").inflate(AssemblyCSharp.class("FreeHoverboardInstance")).invoke();
           for (let i = 0; i < boards.length; i++) {
             const renderers = boards.get(i).method("GetComponentsInChildren", 0).inflate(Renderer).invoke();
-            for (let j = 0; j < renderers.length; j++) boardMaterials.push(renderers.get(j).method("get_material").invoke());
+            for (let j = 0; j < renderers.length; j++)
+              boardMaterials.push(renderers.get(j).method("get_material").invoke());
           }
         }
         const color = rainbowColor();
@@ -7316,7 +7651,9 @@ breathw 150 150 200 200 400 400
         source = String(recorder.method("get_SourceType").invoke().field("value__").value);
       } catch (_) {
       }
-      console.log("[mic] " + when + ": source=" + source + " recording=" + read("get_IsRecording") + " recordingEnabled=" + read("get_RecordingEnabled") + " transmit=" + read("get_TransmitEnabled"));
+      console.log(
+        "[mic] " + when + ": source=" + source + " recording=" + read("get_IsRecording") + " recordingEnabled=" + read("get_RecordingEnabled") + " transmit=" + read("get_TransmitEnabled")
+      );
     }
     function updateMicRetry() {
       if (!micRetryAt || Date.now() < micRetryAt) return;
@@ -7339,7 +7676,8 @@ breathw 150 150 200 200 400 400
         console.log("[sound] loop restore failed: " + e);
       }
       try {
-        if (state && state.hasAudioClip && state.audioClip && !state.audioClip.isNull()) recorder.method("set_AudioClip").invoke(state.audioClip);
+        if (state && state.hasAudioClip && state.audioClip && !state.audioClip.isNull())
+          recorder.method("set_AudioClip").invoke(state.audioClip);
       } catch (e) {
         console.log("[sound] clip restore failed: " + e);
       }
@@ -7447,7 +7785,16 @@ breathw 150 150 200 200 400 400
         if (b.isTogglable) toggles[b.buttonText] = b.enabled;
       });
       const favorites = buttons[11].map((b) => b.buttonText).filter((n) => n != "Exit Favorite Mods");
-      return JSON.stringify({ colorChoice, themeIndex, buttonIndex, favoriteColor, menuscale, flySpeed, favorites, toggles });
+      return JSON.stringify({
+        colorChoice,
+        themeIndex,
+        buttonIndex,
+        favoriteColor,
+        menuscale,
+        flySpeed,
+        favorites,
+        toggles
+      });
     }
     function loadPrefs() {
       let saved;
@@ -7531,21 +7878,29 @@ breathw 150 150 200 200 400 400
                   reloadMenu();
                   if (button?.enabled) {
                     if (button.toolTip && buttonNotifications)
-                      sendNotification("<color=grey>[</color><color=green>ENABLE</color><color=grey>]</color> " + button.toolTip, false);
+                      sendNotification(
+                        "<color=grey>[</color><color=green>ENABLE</color><color=grey>]</color> " + button.toolTip,
+                        false
+                      );
                     button.enableMethod?.();
                   } else {
                     if (button.toolTip && buttonNotifications)
-                      sendNotification("<color=grey>[</color><color=red>DISABLE</color><color=grey>]</color> " + button.toolTip, false);
+                      sendNotification(
+                        "<color=grey>[</color><color=red>DISABLE</color><color=grey>]</color> " + button.toolTip,
+                        false
+                      );
                     button?.disableMethod?.();
                   }
                 } else {
                   reloadMenu();
                   if (button.toolTip && buttonNotifications)
-                    sendNotification("<color=grey>[</color><color=green>ENABLE</color><color=grey>]</color> " + button.toolTip, false);
+                    sendNotification(
+                      "<color=grey>[</color><color=green>ENABLE</color><color=grey>]</color> " + button.toolTip,
+                      false
+                    );
                   button?.method?.();
                 }
-                if (getCategoryIndex(button) == 12 && !enabledRecent)
-                  loadEnabled();
+                if (getCategoryIndex(button) == 12 && !enabledRecent) loadEnabled();
               }
             }
           }
@@ -7603,13 +7958,21 @@ breathw 150 150 200 200 400 400
           modCount += category.length;
         }
       });
-      const motdTitle = getComponent(getObject("Environment Objects/LocalObjects_Prefab/TreeRoom/motdHeadingText"), TextMeshPro);
+      const motdTitle = getComponent(
+        getObject("Environment Objects/LocalObjects_Prefab/TreeRoom/motdHeadingText"),
+        TextMeshPro
+      );
       motdTitle.method("set_text").invoke(Il2Cpp.string("Thanks for using BoxyMenu!"));
-      const motdText = getComponent(getObject("Environment Objects/LocalObjects_Prefab/TreeRoom/motdBodyText"), TextMeshPro);
+      const motdText = getComponent(
+        getObject("Environment Objects/LocalObjects_Prefab/TreeRoom/motdBodyText"),
+        TextMeshPro
+      );
       motdText.method("set_fontSize").invoke(100);
-      motdText.method("set_text").invoke(Il2Cpp.string(
-        `You are currently using BoxyMenu build ${version}. This is an adaptation of an open-source Quest menu by @goldentrophy and @crimsoncauldron. There are a total of <b>${modCount}</b> mods on this menu. This menu runs standalone. <color=red>Use at your own risk; you are responsible for any account or gameplay consequences.</color>`
-      ));
+      motdText.method("set_text").invoke(
+        Il2Cpp.string(
+          `You are currently using BoxyMenu build ${version}. This is an adaptation of an open-source Quest menu by @goldentrophy and @crimsoncauldron. There are a total of <b>${modCount}</b> mods on this menu. This menu runs standalone. <color=red>Use at your own risk; you are responsible for any account or gameplay consequences.</color>`
+        )
+      );
     }
     const crownId = "9A54CAD06157A715";
     let crown = null;
@@ -7617,7 +7980,8 @@ breathw 150 150 200 200 400 400
     function crownHead() {
       const me = PhotonNetwork.method("get_LocalPlayer").invoke();
       const myId = me.isNull() ? null : me.method("get_UserId").invoke();
-      if (myId && !myId.isNull() && myId.content === crownId) return getTransform(headCollider).method("get_position").invoke();
+      if (myId && !myId.isNull() && myId.content === crownId)
+        return getTransform(headCollider).method("get_position").invoke();
       for (const { id, rig } of visibleRigs()) {
         if (id === crownId) return getTransform(rig).method("get_position").invoke();
       }
@@ -7632,7 +7996,10 @@ breathw 150 150 200 200 400 400
       const GameObject2 = GameObject.alloc();
       GameObject2.method(".ctor", 1).invoke(Il2Cpp.string("MSCrown"));
       addComponent(GameObject2, Canvas).method("set_renderMode").invoke(2);
-      const image = addComponent(GameObject2, Il2Cpp.domain.assembly("UnityEngine.UI").image.class("UnityEngine.UI.RawImage"));
+      const image = addComponent(
+        GameObject2,
+        Il2Cpp.domain.assembly("UnityEngine.UI").image.class("UnityEngine.UI.RawImage")
+      );
       image.method("set_texture").invoke(texture);
       getTransform(GameObject2).method("set_localScale").invoke([35e-4, 35e-4, 35e-4]);
       Object.method("DontDestroyOnLoad").invoke(GameObject2);
@@ -7646,7 +8013,11 @@ breathw 150 150 200 200 400 400
         return;
       }
       if (crown == null) crown = createCrown();
-      faceViewer(crown, [head.field("x").value, head.field("y").value + (nameTags ? 0.85 : 0.6), head.field("z").value]);
+      faceViewer(crown, [
+        head.field("x").value,
+        head.field("y").value + (nameTags ? 0.85 : 0.6),
+        head.field("z").value
+      ]);
     }
     function fan(out, face) {
       for (let i = 2; i < face.length; i++) out.push(face[0], face[i - 1], face[i]);
@@ -7656,10 +8027,14 @@ breathw 150 150 200 200 400 400
       for (const line of text.split("\n")) {
         const part = line.trim().split(/\s+/);
         if (part[0] == "v") points.push(+part[1], +part[2], +part[3]);
-        else if (part[0] == "f") fan(triangles, part.slice(1).map((p) => {
-          const n = parseInt(p, 10);
-          return n < 0 ? points.length / 3 + n : n - 1;
-        }));
+        else if (part[0] == "f")
+          fan(
+            triangles,
+            part.slice(1).map((p) => {
+              const n = parseInt(p, 10);
+              return n < 0 ? points.length / 3 + n : n - 1;
+            })
+          );
       }
       return { points, triangles, color: [1, 1, 1, 1] };
     }
@@ -7673,7 +8048,8 @@ breathw 150 150 200 200 400 400
       if (view.getUint32(0, true) != 1179937895) throw new Error("not a .glb file");
       const jsonLength = view.getUint32(12, true);
       const gltf = JSON.parse(utf8(new Uint8Array(buffer, 20, jsonLength)));
-      if ((gltf.extensionsRequired ?? []).some((e) => /draco|meshopt/i.test(e))) throw new Error("export without compression");
+      if ((gltf.extensionsRequired ?? []).some((e) => /draco|meshopt/i.test(e)))
+        throw new Error("export without compression");
       const bin = 28 + jsonLength;
       const points = [], triangles = [];
       let color = [1, 1, 1, 1];
@@ -7682,10 +8058,13 @@ breathw 150 150 200 200 400 400
         const width = a.type == "VEC3" ? 3 : 1;
         const size = a.componentType == 5121 ? 1 : a.componentType == 5123 ? 2 : 4;
         const out = [];
-        for (let i = 0; i < a.count; i++) for (let c = 0; c < width; c++) {
-          const o = bin + (b.byteOffset ?? 0) + (a.byteOffset ?? 0) + i * (b.byteStride ?? width * size) + c * size;
-          out.push(a.componentType == 5126 ? view.getFloat32(o, true) : size == 1 ? view.getUint8(o) : size == 2 ? view.getUint16(o, true) : view.getUint32(o, true));
-        }
+        for (let i = 0; i < a.count; i++)
+          for (let c = 0; c < width; c++) {
+            const o = bin + (b.byteOffset ?? 0) + (a.byteOffset ?? 0) + i * (b.byteStride ?? width * size) + c * size;
+            out.push(
+              a.componentType == 5126 ? view.getFloat32(o, true) : size == 1 ? view.getUint8(o) : size == 2 ? view.getUint16(o, true) : view.getUint32(o, true)
+            );
+          }
         return out;
       };
       const visit = (index, parents) => {
@@ -7703,7 +8082,11 @@ breathw 150 150 200 200 400 400
                 const s = n.scale ?? [1, 1, 1], [x, y, z, w] = n.rotation ?? [0, 0, 0, 1], t = n.translation ?? [0, 0, 0];
                 const a = v[0] * s[0], b = v[1] * s[1], c = v[2] * s[2];
                 const i1 = 2 * (y * c - z * b), j1 = 2 * (z * a - x * c), k1 = 2 * (x * b - y * a);
-                v = [a + w * i1 + y * k1 - z * j1 + t[0], b + w * j1 + z * i1 - x * k1 + t[1], c + w * k1 + x * j1 - y * i1 + t[2]];
+                v = [
+                  a + w * i1 + y * k1 - z * j1 + t[0],
+                  b + w * j1 + z * i1 - x * k1 + t[1],
+                  c + w * k1 + x * j1 - y * i1 + t[2]
+                ];
               }
             }
             points.push(v[0], v[1], v[2]);
@@ -7734,12 +8117,13 @@ breathw 150 150 200 200 400 400
       };
       const tree = (lengths) => {
         const counts = new Array(16).fill(0), symbols = [];
-        for (let len = 1; len < 16; len++) lengths.forEach((l, s) => {
-          if (l == len) {
-            counts[len]++;
-            symbols.push(s);
-          }
-        });
+        for (let len = 1; len < 16; len++)
+          lengths.forEach((l, s) => {
+            if (l == len) {
+              counts[len]++;
+              symbols.push(s);
+            }
+          });
         return { counts, symbols };
       };
       const decode = (t) => {
@@ -7753,8 +8137,69 @@ breathw 150 150 200 200 400 400
         }
         throw new Error("damaged file");
       };
-      const lengthBase = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258];
-      const distBase = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577];
+      const lengthBase = [
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        13,
+        15,
+        17,
+        19,
+        23,
+        27,
+        31,
+        35,
+        43,
+        51,
+        59,
+        67,
+        83,
+        99,
+        115,
+        131,
+        163,
+        195,
+        227,
+        258
+      ];
+      const distBase = [
+        1,
+        2,
+        3,
+        4,
+        5,
+        7,
+        9,
+        13,
+        17,
+        25,
+        33,
+        49,
+        65,
+        97,
+        129,
+        193,
+        257,
+        385,
+        513,
+        769,
+        1025,
+        1537,
+        2049,
+        3073,
+        4097,
+        6145,
+        8193,
+        12289,
+        16385,
+        24577
+      ];
       let last = 0;
       while (!last) {
         last = bits(1);
@@ -7786,7 +8231,8 @@ breathw 150 150 200 200 400 400
               continue;
             }
             const value = s == 16 ? all[all.length - 1] : 0;
-            for (let r = s == 16 ? 3 + bits(2) : s == 17 ? 3 + bits(3) : 11 + bits(7); r > 0; r--) all.push(value);
+            for (let r = s == 16 ? 3 + bits(2) : s == 17 ? 3 + bits(3) : 11 + bits(7); r > 0; r--)
+              all.push(value);
           }
           lit = all.slice(0, hl);
           dist = all.slice(hl);
@@ -7832,12 +8278,17 @@ breathw 150 150 200 200 400 400
               let raw = bytes.slice(o + 12, o + 12 + stored);
               if (packed) raw = inflate(raw, length * size);
               const data = new DataView(raw.buffer), values = [];
-              for (let k = 0; k < length; k++) values.push(type == "d" ? data.getFloat64(k * 8, true) : type == "f" ? data.getFloat32(k * 4, true) : data.getInt32(k * 4, true));
+              for (let k = 0; k < length; k++)
+                values.push(
+                  type == "d" ? data.getFloat64(k * 8, true) : type == "f" ? data.getFloat32(k * 4, true) : data.getInt32(k * 4, true)
+                );
               node.props.push(values);
             } else node.props.push(null);
             o += 12 + stored;
           } else {
-            node.props.push(type == "D" ? view.getFloat64(o, true) : type == "F" ? view.getFloat32(o, true) : type == "I" ? view.getInt32(o, true) : type == "L" ? Number(view.getBigInt64(o, true)) : null);
+            node.props.push(
+              type == "D" ? view.getFloat64(o, true) : type == "F" ? view.getFloat32(o, true) : type == "I" ? view.getInt32(o, true) : type == "L" ? Number(view.getBigInt64(o, true)) : null
+            );
             o += type == "D" || type == "L" ? 8 : type == "Y" ? 2 : type == "C" || type == "B" ? 1 : 4;
           }
         }
@@ -7859,10 +8310,11 @@ breathw 150 150 200 200 400 400
       const section = (name) => roots.find((n) => n.name == name)?.children ?? [];
       const objects = section("Objects"), links = section("Connections").filter((c) => c.props[0] == "OO");
       const parentModel = (id) => {
-        for (const link of links) if (link.props[1] == id) {
-          const model = objects.find((n) => n.name == "Model" && n.props[0] == link.props[2]);
-          if (model) return model;
-        }
+        for (const link of links)
+          if (link.props[1] == id) {
+            const model = objects.find((n) => n.name == "Model" && n.props[0] == link.props[2]);
+            if (model) return model;
+          }
         return null;
       };
       const points = [], triangles = [];
@@ -7871,7 +8323,8 @@ breathw 150 150 200 200 400 400
         const faces = geometry.children.find((c) => c.name == "PolygonVertexIndex")?.props[0];
         if (!v || !faces) continue;
         const chain = [];
-        for (let m = parentModel(geometry.props[0]); m && chain.length < 32; m = parentModel(m.props[0])) chain.push(m);
+        for (let m = parentModel(geometry.props[0]); m && chain.length < 32; m = parentModel(m.props[0]))
+          chain.push(m);
         const base = points.length / 3;
         for (let i = 0; i < v.length; i += 3) {
           let p = [v[i], v[i + 1], v[i + 2]];
@@ -7926,7 +8379,11 @@ breathw 150 150 200 200 400 400
           const file = files.get(i).content;
           if (!/\.(obj|glb|fbx)$/i.test(file)) continue;
           const name = file.substring(file.lastIndexOf("/") + 1);
-          const button = new ButtonInfo({ buttonText: name, method: () => equipCosmetic(name), isTogglable: false });
+          const button = new ButtonInfo({
+            buttonText: name,
+            method: () => equipCosmetic(name),
+            isTogglable: false
+          });
           buttons[16].push(button);
           buttonMap.set(name, button);
         }
@@ -7939,7 +8396,9 @@ breathw 150 150 200 200 400 400
     }
     function androidMethod(target, name, type) {
       for (let klass = target.class; klass != null; klass = klass.parent) {
-        const found = klass.methods.find((m) => m.name == name && m.isGeneric && m.parameterCount == 2 && m.parameters[1].type.name == "System.Object[]");
+        const found = klass.methods.find(
+          (m) => m.name == name && m.isGeneric && m.parameterCount == 2 && m.parameters[1].type.name == "System.Object[]"
+        );
         if (found) return found.inflate(type).bind(target);
       }
       throw new Error("no Android method " + name);
@@ -7961,7 +8420,11 @@ breathw 150 150 200 200 400 400
       const none = () => Il2Cpp.array(SystemObject, 0);
       const current = unity.class.parent.methods.find((m) => m.name == "GetStatic" && m.isGeneric && m.parameterCount == 1).inflate(JavaObject).bind(unity).invoke(Il2Cpp.string("currentActivity"));
       const manager = androidMethod(current, "Call", JavaObject).invoke(Il2Cpp.string("getPackageManager"), none());
-      for (const pkg of ["com.cxinventor.file.explorer", "com.google.android.documentsui", "com.android.documentsui"]) {
+      for (const pkg of [
+        "com.cxinventor.file.explorer",
+        "com.google.android.documentsui",
+        "com.android.documentsui"
+      ]) {
         try {
           const intent = androidMethod(manager, "Call", JavaObject).invoke(
             Il2Cpp.string("getLaunchIntentForPackage"),
@@ -8024,7 +8487,9 @@ breathw 150 150 200 200 400 400
       const getter = player.tryMethod("get_CustomProperties");
       let table = getter ? getter.invoke() : null;
       if (!table) {
-        const field = player.class.fields.find((f) => !f.isStatic && f.type.name == "ExitGames.Client.Photon.Hashtable");
+        const field = player.class.fields.find(
+          (f) => !f.isStatic && f.type.name == "ExitGames.Client.Photon.Hashtable"
+        );
         if (!field) {
           logOnce("[share] no player property table in this build");
           return null;
@@ -8139,7 +8604,10 @@ breathw 150 150 200 200 400 400
         cosmeticsReady = true;
         refreshCosmetics(true);
         try {
-          equipped = { ...equipped, ...JSON.parse(File.readAllText(cosmeticsPath() + "/equipped.json")) };
+          equipped = {
+            ...equipped,
+            ...JSON.parse(File.readAllText(cosmeticsPath() + "/equipped.json"))
+          };
         } catch (e) {
           console.log("[cosmetic] nothing equipped yet");
         }
@@ -8160,7 +8628,11 @@ breathw 150 150 200 200 400 400
           if (id.isNull() || !remote[id.content]) continue;
           const p = getTransform(rig).method("get_position").invoke();
           present[id.content] = true;
-          showCosmetic(id.content, remote[id.content], [p.field("x").value, p.field("y").value, p.field("z").value]);
+          showCosmetic(id.content, remote[id.content], [
+            p.field("x").value,
+            p.field("y").value,
+            p.field("z").value
+          ]);
         }
       }
       if (preview && equipped.name) {
@@ -8168,7 +8640,11 @@ breathw 150 150 200 200 400 400
         const p = head.method("get_position").invoke();
         const f = head.method("get_forward").invoke();
         present.me = true;
-        showCosmetic("me", equipped, [p.field("x").value + f.field("x").value, p.field("y").value - 0.45, p.field("z").value + f.field("z").value]);
+        showCosmetic("me", equipped, [
+          p.field("x").value + f.field("x").value,
+          p.field("y").value - 0.45,
+          p.field("z").value + f.field("z").value
+        ]);
       }
       globalThis.Object.keys(shown).filter((who) => !present[who]).forEach(hideCosmetic);
     }
@@ -8188,7 +8664,11 @@ breathw 150 150 200 200 400 400
     const tags = {};
     function faceViewer(object, position) {
       const eye = getTransform(headCollider).method("get_position").invoke();
-      const away = [position[0] - eye.field("x").value, position[1] - eye.field("y").value, position[2] - eye.field("z").value];
+      const away = [
+        position[0] - eye.field("x").value,
+        position[1] - eye.field("y").value,
+        position[2] - eye.field("z").value
+      ];
       getTransform(object).method("set_position").invoke(position);
       getTransform(object).method("set_rotation").invoke(Quaternion.method("LookRotation", 1).invoke(away));
     }
@@ -8238,7 +8718,8 @@ breathw 150 150 200 200 400 400
         try {
           if (rig.handle.equals(LocalRig.handle)) continue;
           const skin = rig.field("mainSkin").value;
-          if (!skin.method("get_enabled").invoke() || !skin.method("get_gameObject").invoke().method("get_activeInHierarchy").invoke()) continue;
+          if (!skin.method("get_enabled").invoke() || !skin.method("get_gameObject").invoke().method("get_activeInHierarchy").invoke())
+            continue;
           const owner = rig.method("get_Creator").invoke();
           if (owner.isNull()) continue;
           const userId = owner.method("get_UserId").invoke();
@@ -8333,7 +8814,8 @@ breathw 150 150 200 200 400 400
           if (!text || /^(false|0|null|none|\[\]|\{\})$/i.test(text)) continue;
           const normalizedKey = key.toLowerCase();
           if (normalizedKey.includes("modded") && /^(true|1|yes|enabled)$/i.test(text)) return true;
-          if ((normalizedKey.includes("mods") || normalizedKey.includes("modlist") || normalizedKey.includes("modmenu")) && text.length > 1) return true;
+          if ((normalizedKey.includes("mods") || normalizedKey.includes("modlist") || normalizedKey.includes("modmenu")) && text.length > 1)
+            return true;
           if (knownModNames.test(key) || knownModNames.test(text)) return true;
         } catch (_) {
         }
@@ -8450,7 +8932,12 @@ breathw 150 150 200 200 400 400
         delete tags[id];
       });
     }
-    const shapes = [["Cube", 3], ["Sphere", 0], ["Capsule", 1], ["Cylinder", 2]];
+    const shapes = [
+      ["Cube", 3],
+      ["Sphere", 0],
+      ["Capsule", 1],
+      ["Cylinder", 2]
+    ];
     let objectIndex = 0;
     let spawned = [];
     let rainOn = false;
@@ -8460,7 +8947,12 @@ breathw 150 150 200 200 400 400
     const lastSeen = {};
     let nextObjectRead = 0;
     function objectNames() {
-      return ["Hoverboard", ...globalThis.Object.keys(gameSources), ...shapes.map((s) => s[0]), ...buttons[16].slice(9).map((b) => b.buttonText)];
+      return [
+        "Hoverboard",
+        ...globalThis.Object.keys(gameSources),
+        ...shapes.map((s) => s[0]),
+        ...buttons[16].slice(9).map((b) => b.buttonText)
+      ];
     }
     function changeObject(direction) {
       const names = objectNames();
@@ -8469,7 +8961,10 @@ breathw 150 150 200 200 400 400
     }
     let gameSources = {};
     function findGameObjects() {
-      for (const [className, prefix] of [["SnowballThrowable", ""], ["CrittersPawn", "Critter "]]) {
+      for (const [className, prefix] of [
+        ["SnowballThrowable", ""],
+        ["CrittersPawn", "Critter "]
+      ]) {
         try {
           const klass = AssemblyCSharp.tryClass(className);
           if (!klass) continue;
@@ -8509,11 +9004,16 @@ breathw 150 150 200 200 400 400
         addComponent(part, MeshRenderer).method("set_sharedMaterials").invoke(renderer.method("get_sharedMaterials").invoke());
         addComponent(part, BoxCollider);
         const to = getTransform(renderer);
-        const offset = Vector3.method("op_Subtraction", 2).invoke(to.method("get_position").invoke(), from.method("get_position").invoke());
+        const offset = Vector3.method("op_Subtraction", 2).invoke(
+          to.method("get_position").invoke(),
+          from.method("get_position").invoke()
+        );
         const transform = getTransform(part);
         transform.method("SetParent", 2).invoke(getTransform(root), false);
         transform.method("set_localPosition").invoke(from.method("InverseTransformDirection", 1).invoke(offset));
-        transform.method("set_localRotation").invoke(Quaternion.method("op_Multiply").overload("UnityEngine.Quaternion", "UnityEngine.Quaternion").invoke(inverse, to.method("get_rotation").invoke()));
+        transform.method("set_localRotation").invoke(
+          Quaternion.method("op_Multiply").overload("UnityEngine.Quaternion", "UnityEngine.Quaternion").invoke(inverse, to.method("get_rotation").invoke())
+        );
         transform.method("set_localScale").invoke(to.method("get_lossyScale").invoke());
         copied++;
       }
@@ -8708,7 +9208,11 @@ breathw 150 150 200 200 400 400
       const l = vLen(a) || 1;
       return [a[0] / l, a[1] / l, a[2] / l];
     };
-    const vCross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    const vCross = (a, b) => [
+      a[1] * b[2] - a[2] * b[1],
+      a[2] * b[0] - a[0] * b[2],
+      a[0] * b[1] - a[1] * b[0]
+    ];
     function stopRagdoll() {
       if (!ragdoll) return;
       try {
@@ -8744,16 +9248,24 @@ breathw 150 150 200 200 400 400
       const angles = transform.method("get_eulerAngles").invoke();
       const yaw = angles.field("y").value;
       LocalRig.method("set_enabled").invoke(false);
-      const motion = ragdollMotion;
+      torn = {};
+      ragdoll = ragdollPoints(root, yaw, ragdollMotion);
+    }
+    function ragdollPoints(root, yaw, motion) {
       const tip = Math.random() * Math.PI * 2;
       const point = (x, y, z, radius, lead, loose) => {
         let p = around(root, yaw, x, y, z);
         const hit = sweepWorld(root, p, radius);
-        if (hit) p = vAdd(xyz(hit.method("get_point").invoke()), xyz(hit.method("get_normal").invoke()), radius + 0.01);
-        const v = [motion[0] * lead + Math.cos(tip) * (lead - 0.8) * 3, motion[1], motion[2] * lead + Math.sin(tip) * (lead - 0.8) * 3].map((n) => n + (Math.random() - 0.5) * loose);
+        if (hit)
+          p = vAdd(xyz(hit.method("get_point").invoke()), xyz(hit.method("get_normal").invoke()), radius + 0.01);
+        const v = [
+          motion[0] * lead + Math.cos(tip) * (lead - 0.8) * 3,
+          motion[1],
+          motion[2] * lead + Math.sin(tip) * (lead - 0.8) * 3
+        ].map((n) => n + (Math.random() - 0.5) * loose);
         return { p, v, safe: p.slice(), radius };
       };
-      ragdoll = {
+      return {
         left: point(-0.2, 0, 0, 0.17, 1.1, 0.4),
         right: point(0.2, 0, 0, 0.17, 1.1, 0.4),
         hips: point(0, -0.45, 0, 0.17, 0.8, 0.2),
@@ -8779,12 +9291,16 @@ breathw 150 150 200 200 400 400
       const length = vLen(away);
       if (length < radius) point.p = vAdd(near, length > 0.01 ? vUnit(away) : fallback, radius);
     }
-    const holds = new globalThis.Map();
+    let holds = new globalThis.Map();
+    let torn = {};
     function updateHolds() {
       for (const rig of getRigs()) {
         try {
           if (rig.handle.equals(LocalRig.handle)) continue;
-          for (const [hand, grip] of [["leftHand", "leftMiddle"], ["rightHand", "rightMiddle"]]) {
+          for (const [hand, grip] of [
+            ["leftHand", "leftMiddle"],
+            ["rightHand", "rightMiddle"]
+          ]) {
             const key = rig.handle.toString() + hand;
             const held = holds.get(key);
             if (rig.field(grip).value.field("calcT").value < 0.5) {
@@ -8792,7 +9308,9 @@ breathw 150 150 200 200 400 400
               continue;
             }
             if (held) continue;
-            const at = xyz(rig.field(hand).value.field("rigTarget").value.method("get_position").invoke());
+            const at = xyz(
+              rig.field(hand).value.field("rigTarget").value.method("get_position").invoke()
+            );
             let best = null, bestDistance = 0.4;
             for (const point of globalThis.Object.values(ragdoll)) {
               const d = vLen(vSub(point.p, at));
@@ -8811,7 +9329,9 @@ breathw 150 150 200 200 400 400
     function applyHolds() {
       holds.forEach((held, key) => {
         try {
-          held.point.p = xyz(held.rig.field(held.hand).value.field("rigTarget").value.method("get_position").invoke());
+          held.point.p = held.at ? held.at() : xyz(
+            held.rig.field(held.hand).value.field("rigTarget").value.method("get_position").invoke()
+          );
         } catch (_) {
           holds.delete(key);
         }
@@ -8824,6 +9344,14 @@ breathw 150 150 200 200 400 400
         point.v[1] -= 9.8 * dt;
         point.p = vAdd(point.safe, point.v, dt);
       }
+      applyHolds();
+      holds.forEach((held) => {
+        for (const [name, shoulder, hand] of [
+          ["leftHand", left, leftHand],
+          ["rightHand", right, rightHand]
+        ])
+          if (held.point === hand && vLen(vSub(hand.p, shoulder.p)) > 0.85) torn[name] = true;
+      });
       for (let pass = 0; pass < 5; pass++) {
         applyHolds();
         joint(left, right, 0.4, 0.4);
@@ -8832,16 +9360,25 @@ breathw 150 150 200 200 400 400
         joint(left, head, 0.3, 0.36, 0.8);
         joint(right, head, 0.3, 0.36, 0.8);
         joint(hips, head, 0.6, 0.74, 0.8);
-        joint(left, leftHand, 0.3, 0.65, 0.92);
-        joint(right, rightHand, 0.3, 0.65, 0.92);
+        if (!torn.leftHand) joint(left, leftHand, 0.3, 0.65, 0.92);
+        if (!torn.rightHand) joint(right, rightHand, 0.3, 0.65, 0.92);
         const chest = vAdd(left.p, vSub(right.p, left.p), 0.5);
         const side = vUnit(vSub(right.p, left.p));
-        for (const [hand, sign] of [[leftHand, -1], [rightHand, 1]]) {
+        for (const [hand, sign] of [
+          [leftHand, -1],
+          [rightHand, 1]
+        ]) {
           const out = side.map((n) => n * sign);
           keepOut(hand, chest, hips.p, 0.3, out);
           keepOut(hand, head.p, head.p, 0.24, out);
         }
-        keepOut(leftHand, rightHand.p, rightHand.p, 0.14, side.map((n) => -n));
+        keepOut(
+          leftHand,
+          rightHand.p,
+          rightHand.p,
+          0.14,
+          side.map((n) => -n)
+        );
       }
       applyHolds();
       const carried = [];
@@ -8865,6 +9402,138 @@ breathw 150 150 200 200 400 400
         point.safe = point.p.slice();
       }
     }
+    const rigCopies = [];
+    function spawnRigCopy() {
+      if (rigCopies.length >= 5) removeRigCopy(0);
+      const transform = getTransform(LocalRig);
+      const root = xyz(transform.method("get_position").invoke());
+      const yaw = transform.method("get_eulerAngles").invoke().field("y").value;
+      const ahead = around(root, yaw, 0, 0.1, 0.9);
+      let color = [0.5, 0.3, 0.1, 1];
+      try {
+        const own = LocalRig.field("playerColor").value;
+        color = [own.field("r").value, own.field("g").value, own.field("b").value, 1];
+      } catch (_) {
+      }
+      const make = (shape, paint) => {
+        const part = createObject(
+          zeroVector,
+          identityQuaternion,
+          oneVector,
+          shape,
+          paint
+        );
+        Destroy(getComponent(part, Collider));
+        return part;
+      };
+      rigCopies.push({
+        points: ragdollPoints(ahead, yaw, [0, 0, 0]),
+        holds: new globalThis.Map(),
+        torn: {},
+        // body, head, face, then a hand and an arm for each side
+        parts: [
+          make(1, color),
+          make(0, color),
+          make(0, [0.55, 0.45, 0.38, 1]),
+          make(0, color),
+          make(2, color),
+          make(0, color),
+          make(2, color)
+        ]
+      });
+      sendNotification("Rig copy " + rigCopies.length + "/5 (only you can see it)");
+    }
+    function removeRigCopy(index) {
+      for (const part of rigCopies[index].parts) {
+        try {
+          Destroy(part);
+        } catch (_) {
+        }
+      }
+      rigCopies.splice(index, 1);
+    }
+    function clearRigCopies() {
+      while (rigCopies.length) removeRigCopy(0);
+    }
+    function updateRigCopies() {
+      const dt = Math.min(0.05, Math.max(0, deltaTime));
+      if (!rigCopies.length || dt <= 0) return;
+      const mine = [
+        ["left", leftHandTransform, leftGrab],
+        ["right", rightHandTransform, rightGrab]
+      ];
+      const own = [ragdoll, holds, torn];
+      const busy = {};
+      for (const copy of rigCopies) {
+        ragdoll = copy.points;
+        holds = copy.holds;
+        torn = copy.torn;
+        for (const [side, hand, grip] of mine) {
+          if (!grip) {
+            holds.delete(side);
+            continue;
+          }
+          if (holds.has(side)) {
+            busy[side] = true;
+            continue;
+          }
+          if (busy[side]) continue;
+          const at = xyz(hand.method("get_position").invoke());
+          let best = null, bestDistance = 0.3;
+          for (const point of globalThis.Object.values(ragdoll)) {
+            const d = vLen(vSub(point.p, at));
+            if (d < bestDistance) {
+              best = point;
+              bestDistance = d;
+            }
+          }
+          if (best) {
+            busy[side] = true;
+            holds.set(side, {
+              rig: null,
+              hand: side,
+              grip: side,
+              point: best,
+              at: () => xyz(hand.method("get_position").invoke())
+            });
+          }
+        }
+        stepRagdoll(dt);
+        drawRigCopy(copy);
+      }
+      [ragdoll, holds, torn] = own;
+    }
+    function drawRigCopy(copy) {
+      const { left, right, hips, head, leftHand, rightHand } = copy.points;
+      const chest = vAdd(left.p, vSub(right.p, left.p), 0.5);
+      const up = vUnit(vSub(chest, hips.p));
+      const forward = vUnit(vCross(vSub(right.p, left.p), up));
+      const [body, skull, face, handL, armL, handR, armR] = copy.parts;
+      const place = (part, at, size, along) => {
+        const transform = getTransform(part);
+        transform.method("set_position").invoke(at);
+        transform.method("set_localScale").invoke(size);
+        if (along)
+          transform.method("set_rotation").invoke(Quaternion.method("FromToRotation").invoke([0, 1, 0], along));
+      };
+      const between = (part, a, b, width) => place(
+        part,
+        vAdd(a, vSub(b, a), 0.5),
+        [width, Math.max(0.01, vLen(vSub(b, a)) / 2), width],
+        vUnit(vSub(b, a))
+      );
+      between(body, vAdd(hips.p, up, -0.05), vAdd(chest, up, 0.1), 0.36);
+      place(skull, head.p, [0.34, 0.34, 0.34]);
+      place(face, vAdd(head.p, forward, 0.12), [0.2, 0.2, 0.2]);
+      for (const [name, hand, arm, shoulder, point] of [
+        ["leftHand", handL, armL, left, leftHand],
+        ["rightHand", handR, armR, right, rightHand]
+      ]) {
+        place(hand, point.p, [0.17, 0.17, 0.17]);
+        const end = copy.torn[name] ? vAdd(point.p, vUnit(vSub(shoulder.p, point.p)), 0.35) : shoulder.p;
+        between(arm, end, point.p, 0.11);
+      }
+    }
     function simulateRagdoll() {
       if (!ragdoll) return;
       const total = Math.min(0.05, Math.max(0, deltaTime));
@@ -8881,14 +9550,19 @@ breathw 150 150 200 200 400 400
       const transform = getTransform(LocalRig);
       transform.method("set_position").invoke(chest);
       transform.method("set_rotation").invoke(rotation);
-      for (const [name, hand] of [["leftHand", leftHand], ["rightHand", rightHand]]) {
+      for (const [name, hand] of [
+        ["leftHand", leftHand],
+        ["rightHand", rightHand]
+      ]) {
         const target = LocalRig.field(name).value.field("rigTarget").value;
         target.method("set_position").invoke(hand.p);
         target.method("set_rotation").invoke(rotation);
       }
       const neck = vUnit(vSub(head.p, chest));
       const tilt = (axis) => Math.max(-0.45, Math.min(0.45, vDot(neck, axis)));
-      const headUp = vUnit(vAdd(vAdd(up, forward, tilt(forward)), vUnit(vSub(right.p, left.p)), tilt(vUnit(vSub(right.p, left.p)))));
+      const headUp = vUnit(
+        vAdd(vAdd(up, forward, tilt(forward)), vUnit(vSub(right.p, left.p)), tilt(vUnit(vSub(right.p, left.p))))
+      );
       const headForward = vUnit(vAdd(forward, headUp, -vDot(forward, headUp)));
       LocalRig.field("head").value.field("rigTarget").value.method("set_rotation").invoke(look(headForward, headUp));
     }
@@ -8900,7 +9574,9 @@ breathw 150 150 200 200 400 400
         const original = () => this.method("ProcessColorState", 1).invoke(key);
         if (!color255) return original();
         try {
-          const label = String(key?.class?.tryField("characterString") ? key.field("characterString").value.content : key).toLowerCase();
+          const label = String(
+            key?.class?.tryField("characterString") ? key.field("characterString").value.content : key
+          ).toLowerCase();
           const digit = /^\d$/.test(label) ? Number(label) : digitNames.indexOf(label);
           if (digit < 0) {
             typedChannel = -1;
@@ -8912,7 +9588,9 @@ breathw 150 150 200 200 400 400
           typed = channel == typedChannel && time - typedAt < 2 && typed > 0 && joined <= 255 ? joined : digit;
           typedChannel = channel;
           typedAt = time;
-          const color = ["redValue", "greenValue", "blueValue"].map((k) => PlayerPrefs.method("GetFloat", 1).invoke(Il2Cpp.string(k)));
+          const color = ["redValue", "greenValue", "blueValue"].map(
+            (k) => PlayerPrefs.method("GetFloat", 1).invoke(Il2Cpp.string(k))
+          );
           color[channel] = typed / 255;
           ["redValue", "greenValue", "blueValue"].forEach((k, i) => computer.field(k).value = color[i]);
           setPlayerColor(color);
@@ -8995,12 +9673,18 @@ breathw 150 150 200 200 400 400
     }
     function openPlayers() {
       setTab(18, [
-        new ButtonInfo({ buttonText: "Exit Players", method: () => {
-          currentCategory = 0;
-          currentPage = 0;
-        }, isTogglable: false }),
+        new ButtonInfo({
+          buttonText: "Exit Players",
+          method: () => {
+            currentCategory = 0;
+            currentPage = 0;
+          },
+          isTogglable: false
+        }),
         new ButtonInfo({ buttonText: "Refresh Players", method: () => openPlayers(), isTogglable: false }),
-        ...playersInRoom().map((p) => new ButtonInfo({ buttonText: p.name, method: () => openPlayer(p.id, p.name), isTogglable: false }))
+        ...playersInRoom().map(
+          (p) => new ButtonInfo({ buttonText: p.name, method: () => openPlayer(p.id, p.name), isTogglable: false })
+        )
       ]);
       currentCategory = 18;
       currentPage = 0;
@@ -9088,8 +9772,10 @@ breathw 150 150 200 200 400 400
           if (!value || value.isNull()) continue;
           const data = JSON.parse(new Il2Cpp.String(value.handle).content);
           const sender = list.get(i).method("get_UserId").invoke().content;
-          if (data.to != me || !Number.isFinite(data.n) || tpSeen[sender] == data.n || Math.abs(Date.now() - data.n) > 1e4) continue;
-          if (!Array.isArray(data.p) || data.p.length != 3 || !data.p.every((v) => Number.isFinite(v))) continue;
+          if (data.to != me || !Number.isFinite(data.n) || tpSeen[sender] == data.n || Math.abs(Date.now() - data.n) > 1e4)
+            continue;
+          if (!Array.isArray(data.p) || data.p.length != 3 || !data.p.every((v) => Number.isFinite(v)))
+            continue;
           tpSeen[sender] = data.n;
           teleportPlayer(data.p);
           sendNotification("Accepted a bring request");
@@ -9120,7 +9806,10 @@ breathw 150 150 200 200 400 400
       const transform = getTransform(LocalRig);
       transform.method("set_position").invoke(position);
       transform.method("set_rotation").invoke(rotation);
-      for (const [name, at] of [["leftHand", left], ["rightHand", right]]) {
+      for (const [name, at] of [
+        ["leftHand", left],
+        ["rightHand", right]
+      ]) {
         const hand = LocalRig.field(name).value.field("rigTarget").value;
         hand.method("set_position").invoke(at);
         hand.method("set_rotation").invoke(rotation);
@@ -9129,7 +9818,11 @@ breathw 150 150 200 200 400 400
     }
     function around(origin, yaw, x, y, z) {
       const a = yaw * Math.PI / 180;
-      return [origin[0] + Math.cos(a) * x + Math.sin(a) * z, origin[1] + y, origin[2] - Math.sin(a) * x + Math.cos(a) * z];
+      return [
+        origin[0] + Math.cos(a) * x + Math.sin(a) * z,
+        origin[1] + y,
+        origin[2] - Math.sin(a) * x + Math.cos(a) * z
+      ];
     }
     function updateChase() {
       if (!chasing) return;
@@ -9166,7 +9859,8 @@ breathw 150 150 200 200 400 400
       const targetYaw = Math.atan2(away[0], away[2]) * 180 / Math.PI;
       if (rufusYaw === null) rufusYaw = targetYaw;
       const turn = ((targetYaw - rufusYaw) % 360 + 540) % 360 - 180;
-      if (arrived) rufusYaw += 360 * dt;
+      if (arrived)
+        rufusYaw += 360 * dt;
       else rufusYaw += Math.max(-300 * dt, Math.min(300 * dt, turn));
       const pitch = arrived ? 0 : Math.max(0, Math.min(35, speed * 3));
       const sway = arrived ? Math.sin(time * 6) * 0.15 : 0;
@@ -9178,16 +9872,29 @@ breathw 150 150 200 200 400 400
     const step = (t, length, count) => Math.floor(t / length) % count;
     const emotes = {
       "Default Dance": (t) => [
-        { l: [-0.3 + 0.25 * swing(t, 3), 0.1, 0.5], r: [0.3 - 0.25 * swing(t, 3), 0.1, 0.5], roll: 8 * swing(t, 2) },
+        {
+          l: [-0.3 + 0.25 * swing(t, 3), 0.1, 0.5],
+          r: [0.3 - 0.25 * swing(t, 3), 0.1, 0.5],
+          roll: 8 * swing(t, 2)
+        },
         { l: [-0.7, 0.45 * swing(t, 2), 0.1], r: [0.7, -0.45 * swing(t, 2), 0.1], x: 0.12 * swing(t, 2) },
-        { l: [-0.45, 0.6 + 0.2 * swing(t, 3), 0.2], r: [0.45, 0.6 - 0.2 * swing(t, 3), 0.2], y: 0.1 * abs(swing(t, 3)) },
+        {
+          l: [-0.45, 0.6 + 0.2 * swing(t, 3), 0.2],
+          r: [0.45, 0.6 - 0.2 * swing(t, 3), 0.2],
+          y: 0.1 * abs(swing(t, 3))
+        },
         { l: [-0.55, -0.1, 0.35], r: [0.55, -0.1, 0.35], spin: t * 360, y: 0.12 * abs(swing(t, 2)) }
       ][step(t, 2, 4)],
-      "Floss": (t) => {
+      Floss: (t) => {
         const side = 0.55 * swing(t, 1.6), front = swing(t, 0.8) > 0 ? 0.3 : -0.3;
-        return { l: [side - 0.15, -0.35, front], r: [side + 0.15, -0.35, -front], x: -side * 0.25, roll: side * 15 };
+        return {
+          l: [side - 0.15, -0.35, front],
+          r: [side + 0.15, -0.35, -front],
+          x: -side * 0.25,
+          roll: side * 15
+        };
       },
-      "Griddy": (t) => {
+      Griddy: (t) => {
         const up = swing(t, 0.6) > 0.4;
         return {
           l: up ? [-0.15, 0.3, 0.3] : [-0.35, -0.3, 0.45 * swing(t, 2)],
@@ -9196,7 +9903,13 @@ breathw 150 150 200 200 400 400
           pitch: 12
         };
       },
-      "Take The L": (t) => ({ l: [-0.55 - 0.15 * swing(t, 2), -0.2, 0.1], r: [0.05, 0.45, 0.35], x: 0.25 * swing(t, 1), y: 0.2 * abs(swing(t, 2)), roll: 12 * swing(t, 1) }),
+      "Take The L": (t) => ({
+        l: [-0.55 - 0.15 * swing(t, 2), -0.2, 0.1],
+        r: [0.05, 0.45, 0.35],
+        x: 0.25 * swing(t, 1),
+        y: 0.2 * abs(swing(t, 2)),
+        roll: 12 * swing(t, 1)
+      }),
       "Orange Justice": (t) => ({
         l: [-0.35 - 0.35 * abs(swing(t, 1.5)), 0.1 + 0.4 * swing(t, 1.5), 0.35],
         r: [0.35 + 0.35 * abs(swing(t, 1.5)), 0.1 - 0.4 * swing(t, 1.5), 0.35],
@@ -9204,14 +9917,36 @@ breathw 150 150 200 200 400 400
         roll: 18 * swing(t, 1.5),
         head: [10 * swing(t, 3), 0, 0]
       }),
-      "Electro Shuffle": (t) => ({ l: [-0.35, 0.3 * swing(t, 2), 0.45], r: [0.35, -0.3 * swing(t, 2), 0.45], x: 0.35 * swing(t, 0.7), y: 0.08 * abs(swing(t, 4)) }),
-      "Dab": (t) => ({ l: [-0.75, 0.55, 0], r: [-0.15, 0.3, 0.3], head: [35, -35, 0], roll: 10, y: 0.03 * swing(t, 0.5) }),
+      "Electro Shuffle": (t) => ({
+        l: [-0.35, 0.3 * swing(t, 2), 0.45],
+        r: [0.35, -0.3 * swing(t, 2), 0.45],
+        x: 0.35 * swing(t, 0.7),
+        y: 0.08 * abs(swing(t, 4))
+      }),
+      Dab: (t) => ({
+        l: [-0.75, 0.55, 0],
+        r: [-0.15, 0.3, 0.3],
+        head: [35, -35, 0],
+        roll: 10,
+        y: 0.03 * swing(t, 0.5)
+      }),
       "Infinite Dab": (t) => {
         const s = swing(t, 1.2) > 0 ? 1 : -1;
-        return { l: s > 0 ? [-0.75, 0.55, 0] : [0.15, 0.3, 0.3], r: s > 0 ? [-0.15, 0.3, 0.3] : [0.75, 0.55, 0], head: [35, -35 * s, 0], roll: 10 * s };
+        return {
+          l: s > 0 ? [-0.75, 0.55, 0] : [0.15, 0.3, 0.3],
+          r: s > 0 ? [-0.15, 0.3, 0.3] : [0.75, 0.55, 0],
+          head: [35, -35 * s, 0],
+          roll: 10 * s
+        };
       },
-      "Hype": (t) => ({ l: [-0.3, -0.1 + 0.35 * swing(t, 2), 0.5], r: [0.3, -0.1 + 0.35 * swing(t, 2), 0.5], x: 0.2 * swing(t, 1), y: 0.15 * abs(swing(t, 2)), pitch: 15 }),
-      "Robot": (t) => [
+      Hype: (t) => ({
+        l: [-0.3, -0.1 + 0.35 * swing(t, 2), 0.5],
+        r: [0.3, -0.1 + 0.35 * swing(t, 2), 0.5],
+        x: 0.2 * swing(t, 1),
+        y: 0.15 * abs(swing(t, 2)),
+        pitch: 15
+      }),
+      Robot: (t) => [
         { l: [-0.6, 0.3, 0], r: [0.45, -0.1, 0.45], head: [0, 40, 0] },
         { l: [-0.45, -0.1, 0.45], r: [0.6, 0.3, 0], head: [0, -40, 0] },
         { l: [-0.45, 0.55, 0.2], r: [0.45, -0.4, 0.2], spin: 30 },
@@ -9226,19 +9961,38 @@ breathw 150 150 200 200 400 400
           r: lasso ? [0.3 + 0.25 * Math.cos(t * 12), 0.75, 0.25 * sin(t * 12)] : [0.08, 0.05 + 0.1 * swing(t, 2.2), 0.55]
         };
       },
-      "Macarena": (t) => {
-        const poses = [[-0.2, -0.1, 0.7], [0.2, -0.1, 0.7], [0.25, 0.05, 0.25], [-0.25, 0.05, 0.25], [-0.15, 0.45, 0], [0.15, 0.45, 0], [-0.35, -0.45, 0.05], [0.35, -0.45, 0.05]];
+      Macarena: (t) => {
+        const poses = [
+          [-0.2, -0.1, 0.7],
+          [0.2, -0.1, 0.7],
+          [0.25, 0.05, 0.25],
+          [-0.25, 0.05, 0.25],
+          [-0.15, 0.45, 0],
+          [0.15, 0.45, 0],
+          [-0.35, -0.45, 0.05],
+          [0.35, -0.45, 0.05]
+        ];
         const i = step(t, 0.45, 8);
         return { l: poses[i - i % 2], r: poses[i - i % 2 + 1], x: 0.1 * swing(t, 1.1) };
       },
-      "Laugh It Up": (t) => ({ l: [-0.2, -0.3, 0.3], r: [0.6, 0.15, 0.55], pitch: 20 + 15 * swing(t, 3), y: 0.08 * abs(swing(t, 3)), head: [-20, 0, 8 * swing(t, 3)] }),
-      "Wave": (t) => ({ l: [-0.4, -0.4, 0.05], r: [0.55 + 0.25 * swing(t, 2), 0.6, 0.1], head: [0, 0, 6 * swing(t, 2)] }),
-      "Salute": () => ({ l: [-0.4, -0.45, 0], r: [0.18, 0.4, 0.22] }),
-      "Clap": (t) => {
+      "Laugh It Up": (t) => ({
+        l: [-0.2, -0.3, 0.3],
+        r: [0.6, 0.15, 0.55],
+        pitch: 20 + 15 * swing(t, 3),
+        y: 0.08 * abs(swing(t, 3)),
+        head: [-20, 0, 8 * swing(t, 3)]
+      }),
+      Wave: (t) => ({
+        l: [-0.4, -0.4, 0.05],
+        r: [0.55 + 0.25 * swing(t, 2), 0.6, 0.1],
+        head: [0, 0, 6 * swing(t, 2)]
+      }),
+      Salute: () => ({ l: [-0.4, -0.45, 0], r: [0.18, 0.4, 0.22] }),
+      Clap: (t) => {
         const gap = 0.05 + 0.3 * abs(swing(t, 1.3));
         return { l: [-gap, 0.05, 0.55], r: [gap, 0.05, 0.55], y: 0.05 * abs(swing(t, 2.6)) };
       },
-      "Helicopter": (t) => ({ l: [-0.8, 0.2, 0], r: [0.8, 0.2, 0], spin: t * 720, y: 0.2 * swing(t, 0.5) + 0.3 })
+      Helicopter: (t) => ({ l: [-0.8, 0.2, 0], r: [0.8, 0.2, 0], spin: t * 720, y: 0.2 * swing(t, 0.5) + 0.3 })
     };
     let emote = null;
     let emoteStart = 0;
@@ -9328,6 +10082,12 @@ breathw 150 150 200 200 400 400
       updateSoundLoading();
       updateMicRetry();
       try {
+        updateRigCopies();
+      } catch (e) {
+        logOnce("[rig copier] " + e);
+        clearRigCopies();
+      }
+      try {
         readTeleports();
         trackPlayersFirstSeen();
       } catch (e) {
@@ -9339,8 +10099,7 @@ breathw 150 150 200 200 400 400
         if (frameCount % 500 == 0) console.log("Crown failed: " + e);
       }
       if (righthand && rightSecondary || !righthand && leftSecondary) {
-        if (currentNotification != "" && time > notifactionResetTime)
-          reloadMenu();
+        if (currentNotification != "" && time > notifactionResetTime) reloadMenu();
         if (!menuWasOpen) playUiSound("open");
         menuWasOpen = true;
         if (menu == null) {
@@ -9370,16 +10129,14 @@ breathw 150 150 200 200 400 400
           if (!GunPointer.method("get_activeSelf").invoke()) {
             Destroy(GunPointer);
             GunPointer = null;
-          } else
-            GunPointer.method("SetActive").invoke(false);
+          } else GunPointer.method("SetActive").invoke(false);
         }
         let lineObj = GunLine.method("get_gameObject").invoke();
         if (lineObj != null) {
           if (!lineObj.method("get_activeSelf").invoke()) {
             Destroy(lineObj);
             GunLine = null;
-          } else
-            lineObj.method("SetActive").invoke(false);
+          } else lineObj.method("SetActive").invoke(false);
         }
       } catch {
       }

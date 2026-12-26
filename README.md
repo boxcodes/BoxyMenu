@@ -11,6 +11,9 @@ If you cloned this from GitHub, run `sh scripts/fetch-frida.sh` once to download
 
 ## V1.6.0 update
 
+- V1.6.3: fixes hands being stuck in place with Predictions on.
+- V1.6.2: code cleanup only (formatting, section headings, themes in one table).
+- V1.6.1: arms can be ripped off the SS ragdoll; client-side Rig Copier (up to 5).
 - V1.6.0: rounded menu with a rainbow wave, black buttons and white text; own click and open sounds; Reset Theme; fixes for menu shoving, Predictions hand drift and Visual Mods; Rufus spins once inside a player.
 - Rufus T-poses, flies straight at the target at a steady speed, stops on them without overshooting, and flies in again when they move.
 - Guns show their beam the whole time grip is held and fire on trigger; a gun pointed at empty sky no longer errors.
