@@ -1,6 +1,6 @@
 {
   "name": "boxymenu-quest-tag-on-device",
-  "version": "1.5.9",
+  "version": "1.6.0",
   "private": true,
   "license": "GPL-3.0-or-later",
   "description": "BoxyMenu Quest menu with all-mode availability, microphone recovery, player info voice-chat TTS, and ID clipboard gun",
