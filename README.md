@@ -11,6 +11,7 @@ If you cloned this from GitHub, run `sh scripts/fetch-frida.sh` once to download
 
 ## V1.6.0 update
 
+- V1.6.7: visual mod fixes (tracers, ESP, cosmetic tracers).
 - V1.6.5: the two fake menus work together; a failing mod is logged once instead of every frame.
 - V1.6.4: more Safety mods (fake menus, fake broken controller, fake power off, change identity).
 - V1.6.3: fixes hands being stuck in place with Predictions on.

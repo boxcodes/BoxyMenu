@@ -26,7 +26,7 @@ declare const Java: any;
 declare const console: any;
 declare const XRNode: any;
 
-const version = "1.6.5";
+const version = "1.6.8";
 let boardMaterial = null;
 let buttonClickDelay = 0.0;
 let menu = null;
@@ -107,7 +107,7 @@ let textColor: [number, number, number, number] = [1.0, 1.0, 1.0, 1.0];
 let buttonColor: [number, number, number, number] = [0.02, 0.02, 0.02, 1.0];
 let buttonPressedColor: [number, number, number, number] = [0.28, 0.28, 0.28, 1.0];
 
-let menuName: string = "<b>BoxyMenu</b> V1.6.5";
+let menuName: string = "<b>BoxyMenu</b> V1.6.7";
 let themeIndex = 0;
 let buttonIndex = 0;
 let favoriteColor = 2;
@@ -1252,8 +1252,20 @@ Il2Cpp.perform(() => {
 
     // Player visual trackers. Each mode owns its pool so simultaneous toggles
     // remain independent. Geometry is updated every LateUpdate for smooth tracking.
+    function alive(object: any): boolean {
+        return object != null && !object.isNull() && Object.method("op_Implicit").invoke(object);
+    }
+
+    function pruneDead(pool: any[]) {
+        for (let i = pool.length - 1; i >= 0; i--) if (!alive(pool[i])) pool.splice(i, 1);
+    }
+
     function ensureTrackerHolder() {
-        if (lineRenderHolder == null) lineRenderHolder = GameObject.new("LineRender_Holder");
+        if (lineRenderHolder == null || !alive(lineRenderHolder)) {
+            lineRenderHolder = GameObject.alloc();
+            lineRenderHolder.method(".ctor", 1).invoke(Il2Cpp.string("LineRender_Holder"));
+            Object.method("DontDestroyOnLoad").invoke(lineRenderHolder);
+        }
         return lineRenderHolder;
     }
 
@@ -1266,6 +1278,7 @@ Il2Cpp.perform(() => {
     }
 
     function getTrackerLine(pool: any[]) {
+        pruneDead(pool);
         let line = pool.find((item) => !item.method("get_gameObject").invoke().method("get_activeSelf").invoke());
         if (line != null) {
             line.method("get_gameObject").invoke().method("SetActive").invoke(true);
@@ -1318,6 +1331,7 @@ Il2Cpp.perform(() => {
     }
 
     function getTrackerShape(pool: any[], primitive: number, scale: number[], colliderType: any) {
+        pruneDead(pool);
         let shape = pool.find((item) => !item.method("get_activeSelf").invoke());
         if (shape == null) {
             const holder = ensureTrackerHolder();
@@ -1337,7 +1351,12 @@ Il2Cpp.perform(() => {
     }
 
     function playerRigs() {
-        const others = getRigs().filter((rig) => !rig.isNull() && !rig.handle.equals(LocalRig.handle));
+        const others = getRigs().filter(
+            (rig) =>
+                alive(rig) &&
+                !rig.handle.equals(LocalRig.handle) &&
+                rig.method("get_gameObject").invoke().method("get_activeInHierarchy").invoke()
+        );
         return {
             method: (name: string) => ({
                 invoke: (i?: number): any => (name == "get_Count" ? others.length : others[i])
@@ -1353,6 +1372,24 @@ Il2Cpp.perform(() => {
         }
     }
 
+    function seeThrough(rig: any): number[] {
+        const color = rigColor(rig);
+        if (Array.isArray(color)) return [color[0], color[1], color[2], 0.5];
+        return [color.field("r").value, color.field("g").value, color.field("b").value, 0.5];
+    }
+
+    // The game has stored owned cosmetics under different names, so try each one
+    function hasAnyCosmetic(rig: any, ids: string[]): boolean {
+        for (const name of ["concatStringOfCosmeticsAllowed", "rawCosmeticString"]) {
+            const field = rig.tryField(name);
+            if (field) return ids.some((id) => String(field.value).includes(id));
+        }
+        const owned = rig.tryField("_playerOwnedCosmetics");
+        if (owned) return ids.some((id) => owned.value.method("Contains").invoke(Il2Cpp.string(id)));
+        logOnce("[visuals] no cosmetic list found on VRRig");
+        return false;
+    }
+
     function updatePlayerShapeESP(pool: any[], primitive: number, scale: number[], colliderType: any) {
         hideTrackerShapes(pool);
         const vrrigs = playerRigs();
@@ -1365,7 +1402,10 @@ Il2Cpp.perform(() => {
             const playerTransform = getTransform(rig);
             transform.method("set_position").invoke(playerTransform.method("get_position").invoke());
             transform.method("set_rotation").invoke(playerTransform.method("get_rotation").invoke());
-            getComponent(shape, Renderer).method("get_material").invoke().method("set_color").invoke(rigColor(rig));
+            if (pool === cubePool) transform.method("LookAt", 1).overload("UnityEngine.Vector3").invoke(
+                getTransform(headCollider).method("get_position").invoke()
+            );
+            getComponent(shape, Renderer).method("get_material").invoke().method("set_color").invoke(seeThrough(rig));
         }
     }
 
@@ -3236,8 +3276,7 @@ Il2Cpp.perform(() => {
                     for (let i = 0; i < total; i++) {
                         const rig = rigs.method("get_Item").invoke(i);
                         if (rig == null || rig.isNull() || playerIsLocal(rig)) continue;
-                        const cosmetics = String(rig.field("concatStringOfCosmeticsAllowed").value);
-                        if (rareCosmetics.some((id) => cosmetics.includes(id)))
+                        if (hasAnyCosmetic(rig, rareCosmetics))
                             drawPlayerTracer(cosmeticLinePool, from, rig);
                     }
                 },
@@ -3296,9 +3335,9 @@ Il2Cpp.perform(() => {
             new ButtonInfo({
                 buttonText: "Casual Cube ESP",
                 disableMethod: () => destroyTrackerShapes(cubePool),
-                method: () => updatePlayerShapeESP(cubePool, 3, [0.2, 0.2, 0.2], BoxCollider),
+                method: () => updatePlayerShapeESP(cubePool, 3, [0.5, 0.5, 0.01], BoxCollider),
                 isTogglable: true,
-                toolTip: "Puts cubes on everyone."
+                toolTip: "Puts see-through boxes on everyone."
             }),
             new ButtonInfo({
                 buttonText: "Casual Cuboid ESP",
